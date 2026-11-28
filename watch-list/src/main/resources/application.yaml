@@ -127,3 +127,9 @@ management:
     web:
       exposure:
         include: metrics,loggers,prometheus,info,shutdown,threaddump,health
+
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false
