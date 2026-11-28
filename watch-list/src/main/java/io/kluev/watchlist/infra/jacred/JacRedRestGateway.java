@@ -48,14 +48,20 @@ public class JacRedRestGateway implements DownloadableContentGateway {
 
     @Override
     public FileContent download(@NonNull DownloadableContentInfo contentInfo) {
-        var link = contentInfo.getLink();
-        if (link != null && !link.startsWith("magnet:")) {
-            return downloadTorrentFile(link, contentInfo);
+        // Magnet is preferred over the direct torrent url: trackers like rutracker are often
+        // unreachable (or require auth cookies) from this host, while the magnet URI can be
+        // resolved by qBittorrent itself.
+        var magnet = contentInfo.getMagnet();
+        if (magnet == null && contentInfo.getLink() != null && contentInfo.getLink().startsWith("magnet:")) {
+            magnet = contentInfo.getLink();
         }
-        var magnet = link != null ? link : contentInfo.getMagnet();
         if (magnet != null) {
             var magnetFilename = WLFilenameUtils.escapeFilename(contentInfo.getTitle() + ".magnet");
             return new FileContent(magnetFilename, magnet.getBytes(StandardCharsets.UTF_8));
+        }
+        var link = contentInfo.getLink();
+        if (link != null) {
+            return downloadTorrentFile(link, contentInfo);
         }
         throw new IllegalArgumentException("Neither torrent url nor magnet link is available for: " + contentInfo.getTitle());
     }

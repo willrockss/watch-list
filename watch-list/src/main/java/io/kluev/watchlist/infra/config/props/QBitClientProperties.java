@@ -14,5 +14,5 @@ public class QBitClientProperties {
     /**
      * How long to wait for a magnet link metadata to be resolved before adding the torrent.
      */
-    private Duration metadataTimeout = Duration.ofSeconds(60);
+    private Duration metadataTimeout = Duration.ofMinutes(2);
 }

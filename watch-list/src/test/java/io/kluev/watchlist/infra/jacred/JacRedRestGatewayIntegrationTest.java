@@ -240,6 +240,27 @@ class JacRedRestGatewayIntegrationTest {
     }
 
     @Test
+    public void should_prefer_magnet_over_torrent_url_when_both_present() {
+        // given: JacRed returned both a direct torrent url and a magnet URI.
+        // The magnet must win so the app never contacts the tracker (e.g. rutracker) directly.
+        var magnetUri = "magnet:?xt=urn:btih:abc123&dn=Terminator.2";
+        var contentInfo = DownloadableContentInfo.builder()
+                .guid("http://unreachable.tracker/download/6376416")
+                .title("Terminator 2: Judgment Day")
+                .link("http://unreachable.tracker/download/6376416")
+                .magnet(magnetUri)
+                .build();
+
+        // when
+        var result = sut.download(contentInfo);
+
+        // then
+        assertThat(result.filename()).isEqualTo("Terminator_2_Judgment_Day.magnet");
+        assertThat(result.bytes()).isEqualTo(magnetUri.getBytes(StandardCharsets.UTF_8));
+        wm.verify(0, getRequestedFor(urlPathEqualTo("/download/6376416")));
+    }
+
+    @Test
     public void should_fail_when_neither_url_nor_magnet_is_available() {
         // given
         var contentInfo = DownloadableContentInfo.builder()
