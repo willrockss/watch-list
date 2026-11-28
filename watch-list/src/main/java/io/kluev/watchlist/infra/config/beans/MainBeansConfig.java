@@ -75,7 +75,6 @@ import org.springframework.retry.policy.SimpleRetryPolicy;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestTemplate;
 import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
 import org.telegram.telegrambots.longpolling.TelegramBotsLongPollingApplication;
 import org.telegram.telegrambots.longpolling.starter.SpringLongPollingBot;
@@ -96,17 +95,6 @@ import java.util.stream.Collectors;
 @SuppressWarnings("unused")
 @Configuration
 public class MainBeansConfig {
-
-    /**
-     * Will be removed in the future. Use {@link RestClient} only
-     */
-    @Deprecated
-    @Bean
-    public RestTemplate restTemplate() {
-        var template = new RestTemplate();
-        template.setRequestFactory(new HttpComponentsClientHttpRequestFactory());
-        return template;
-    }
 
     @Bean
     public RestClient restClient(RestClient.Builder builder) {

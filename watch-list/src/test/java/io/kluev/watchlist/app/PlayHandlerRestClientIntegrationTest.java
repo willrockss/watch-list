@@ -18,7 +18,6 @@ import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestTemplate;
 
 import java.util.function.Supplier;
 
@@ -89,13 +88,6 @@ class PlayHandlerRestClientIntegrationTest {
 
     @TestConfiguration
     public static class TestConfig {
-        @Bean
-        public RestTemplate restTemplate() {
-            var template = new RestTemplate();
-            template.setRequestFactory(new HttpComponentsClientHttpRequestFactory());
-            return template;
-        }
-
         @Bean
         public RestClient restClient() {
             return RestClient
