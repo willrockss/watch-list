@@ -62,7 +62,13 @@ public class QBitClientImpl implements QBitClient {
             .readTimeout(2, TimeUnit.SECONDS)
             .build();
 
-    private static final Duration METADATA_POLL_INTERVAL = Duration.ofSeconds(15);
+    private static final Duration DEFAULT_METADATA_POLL_INTERVAL = Duration.ofSeconds(15);
+
+    /**
+     * How long to wait between fetchMetadata polls. Overridable for tests
+     * (production default is 15 s).
+     */
+    Duration metadataPollInterval = DEFAULT_METADATA_POLL_INTERVAL;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -157,7 +163,7 @@ public class QBitClientImpl implements QBitClient {
     }
 
     @Nullable
-    private TorrentMetadata fetchMetadataOnce(String link) {
+    TorrentMetadata fetchMetadataOnce(String link) {
         Assert.hasText(link, "link cannot be blank");
 
         // qBittorrent allows POST requests only for this endpoint (GET responds with 405).
@@ -190,7 +196,7 @@ public class QBitClientImpl implements QBitClient {
     }
 
     @Nullable
-    private TorrentMetadata fetchMetadata(String link, Duration timeout) {
+    TorrentMetadata fetchMetadata(String link, Duration timeout) {
         Assert.notNull(timeout, "timeout cannot be null");
         Assert.isTrue(!timeout.isNegative() && !timeout.isZero(), "timeout must be positive");
 
@@ -201,7 +207,7 @@ public class QBitClientImpl implements QBitClient {
                 return metadata;
             }
             try {
-                Thread.sleep(METADATA_POLL_INTERVAL.toMillis());
+                Thread.sleep(metadataPollInterval.toMillis());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 log.warn("Interrupted while waiting for torrent metadata of {}", link);
