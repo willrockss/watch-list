@@ -162,8 +162,9 @@ public class QBitClientImpl implements QBitClient {
                 || normalized.startsWith("https://");
     }
 
+    @Override
     @Nullable
-    TorrentMetadata fetchMetadataOnce(String link) {
+    public TorrentMetadata fetchMetadataOnce(String link) {
         Assert.hasText(link, "link cannot be blank");
 
         // qBittorrent allows POST requests only for this endpoint (GET responds with 405).
@@ -195,8 +196,9 @@ public class QBitClientImpl implements QBitClient {
         }
     }
 
+    @Override
     @Nullable
-    TorrentMetadata fetchMetadata(String link, Duration timeout) {
+    public TorrentMetadata fetchMetadata(String link, Duration timeout) {
         Assert.notNull(timeout, "timeout cannot be null");
         Assert.isTrue(!timeout.isNegative() && !timeout.isZero(), "timeout must be positive");
 
