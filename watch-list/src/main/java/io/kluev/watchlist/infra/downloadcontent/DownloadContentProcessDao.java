@@ -15,8 +15,8 @@ public class DownloadContentProcessDao {
 
     public static final String INSERT_PROCESS_SQL =
     """
-        INSERT INTO download_content_process (status, content_item_identity, torr_file_path)
-        VALUES (?, ?, ?)
+        INSERT INTO download_content_process (status, content_item_identity, torr_file_path, link)
+        VALUES (?, ?, ?, ?)
     """;
 
     public static final String UPDATE_PROCESS_SQL =
@@ -33,7 +33,7 @@ public class DownloadContentProcessDao {
 
     public static final String SELECT_NON_FINISHED_PROCESSES_SQL =
     """
-        SELECT id, status, run_iteration, content_item_identity, torr_file_path, torr_info_hash, content_path, created_at, updated_at, next_run_after, context
+        SELECT id, status, run_iteration, content_item_identity, torr_file_path, link, torr_info_hash, content_path, created_at, updated_at, next_run_after, context
         FROM download_content_process
         WHERE status not in (:final_statuses)
         LIMIT :limit
@@ -48,7 +48,7 @@ public class DownloadContentProcessDao {
         if (isNew) {
             return jdbcClient
                     .sql(INSERT_PROCESS_SQL)
-                    .params(rec.status(), rec.contentItemIdentity(), rec.torrFilePath())
+                    .params(rec.status(), rec.contentItemIdentity(), rec.torrFilePath(), rec.link())
                     .update() > 0;
         } else {
             return jdbcClient
@@ -81,6 +81,7 @@ public class DownloadContentProcessDao {
                 task.getRunIteration(),
                 task.getContentItemIdentity().value(),
                 task.getTorrFilePath(),
+                task.getLink(),
                 task.getTorrInfoHash(),
                 task.getContentPath(),
                 task.getCreatedAt(),
@@ -97,6 +98,7 @@ public class DownloadContentProcessDao {
                 .runIteration(rec.runIteration())
                 .contentItemIdentity(new ContentItemIdentity(rec.contentItemIdentity()))
                 .torrFilePath(rec.torrFilePath())
+                .link(rec.link())
                 .torrInfoHash(rec.torrInfoHash())
                 .contentPath(rec.contentPath())
                 .createdAt(rec.createdAt())

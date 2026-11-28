@@ -22,6 +22,7 @@ public class DownloadContentTaskDbRecordRowMapper implements RowMapper<DownloadC
                 .runIteration(rs.getInt("run_iteration"))
                 .contentItemIdentity(rs.getString("content_item_identity"))
                 .torrFilePath(rs.getString("torr_file_path"))
+                .link(rs.getString("link"))
                 .torrInfoHash(rs.getString("torr_info_hash"))
                 .contentPath(rs.getString("content_path"))
                 .createdAt(rs.getObject("created_at", OffsetDateTime.class))

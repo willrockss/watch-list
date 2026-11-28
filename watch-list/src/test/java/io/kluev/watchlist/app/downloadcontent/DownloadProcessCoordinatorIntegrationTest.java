@@ -73,6 +73,10 @@ class DownloadProcessCoordinatorIntegrationTest {
 
     private static final String TORR_HASH = "0123456789abcdef0123456789abcdef01234567";
     private static final String CONTENT_PATH = "/downloads/movie";
+    private static final String MAGNET_LINK =
+            "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Movie+A"
+                    + "&tr=udp%3A%2F%2Ftracker.example.org%3A1337%2Fannounce"
+                    + "&tr=udp%3A%2F%2Ftracker2.example.org%3A6969%2Fannounce";
 
     @Autowired
     private DownloadProcessCoordinator coordinator;
@@ -105,6 +109,8 @@ class DownloadProcessCoordinatorIntegrationTest {
         when(movieRepository.getMoviesReadyToWatch()).thenReturn(List.of());
         when(qBitClient.addTorrByFilePaused(anyString(), any(ContentItemIdentity.class)))
                 .thenReturn(new EnqueuedTorr(TORR_HASH, CONTENT_PATH, 0, 1024L));
+        when(qBitClient.addTorrByLinkPaused(anyString(), any(ContentItemIdentity.class)))
+                .thenReturn(new EnqueuedTorr(TORR_HASH, CONTENT_PATH, 0, 1024L));
         when(qBitClient.findByIdTagOrNull(any(ContentItemIdentity.class)))
                 .thenReturn(new EnqueuedTorr(TORR_HASH, CONTENT_PATH, 0, 1024L));
     }
@@ -127,6 +133,40 @@ class DownloadProcessCoordinatorIntegrationTest {
         assertThat(record.status()).isEqualTo(INITIAL.name());
         assertThat(record.contentItemIdentity()).isEqualTo("kinopoisk-t010");
         assertThat(record.torrFilePath()).isEqualTo("/tmp/t010.torrent");
+    }
+
+    @Test
+    void linkSelected_event_persistsInitialProcessWithLink() throws InterruptedException {
+        eventPublisher.publishEvent(new ContentSelectedForDownload(
+                MovieItem.create("Movie B", "Movie B", 2024, "kinopoisk-t012"),
+                null,
+                MAGNET_LINK));
+
+        var record = awaitRow("kinopoisk-t012");
+
+        assertThat(record.status()).isEqualTo(INITIAL.name());
+        assertThat(record.contentItemIdentity()).isEqualTo("kinopoisk-t012");
+        assertThat(record.torrFilePath()).isNull();
+        assertThat(record.link()).isEqualTo(MAGNET_LINK);
+    }
+
+    @Test
+    void linkOnlyProcess_survivesStatusUpdateRoundTrip_linkKept() {
+        when(movieRepository.getMoviesReadyToWatch())
+                .thenReturn(List.of(mock(MovieItem.class), mock(MovieItem.class), mock(MovieItem.class), mock(MovieItem.class)));
+        save(linkProcess("kinopoisk-t013"));
+
+        coordinator.tick(); // enqueuePaused -> PAUSED, start blocked by ready-to-watch quota
+
+        var record = dbRow("kinopoisk-t013");
+        assertThat(record.status()).isEqualTo(PAUSED.name());
+        assertThat(record.torrFilePath()).isNull();
+        assertThat(record.link()).isEqualTo(MAGNET_LINK);
+        assertThat(record.torrInfoHash()).isEqualTo(TORR_HASH);
+        assertThat(record.contentPath()).isEqualTo(CONTENT_PATH);
+        verify(qBitClient).addTorrByLinkPaused(MAGNET_LINK, new ContentItemIdentity("kinopoisk-t013"));
+        verify(qBitClient, never()).addTorrByFilePaused(anyString(), any(ContentItemIdentity.class));
+        verify(qBitClient, never()).start(any(EnqueuedTorr.class));
     }
 
     @Test
@@ -249,6 +289,13 @@ class DownloadProcessCoordinatorIntegrationTest {
         return DownloadContentProcess.builder()
                 .contentItemIdentity(new ContentItemIdentity(identity))
                 .torrFilePath("/tmp/" + identity + ".torrent")
+                .build();
+    }
+
+    private DownloadContentProcess linkProcess(String identity) {
+        return DownloadContentProcess.builder()
+                .contentItemIdentity(new ContentItemIdentity(identity))
+                .link(MAGNET_LINK)
                 .build();
     }
 

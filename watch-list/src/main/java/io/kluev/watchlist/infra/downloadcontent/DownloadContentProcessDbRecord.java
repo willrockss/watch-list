@@ -11,6 +11,7 @@ public record DownloadContentProcessDbRecord(
         int runIteration,
         String contentItemIdentity,
         String torrFilePath,
+        String link,
         String torrInfoHash,
         String contentPath,
         OffsetDateTime createdAt,
