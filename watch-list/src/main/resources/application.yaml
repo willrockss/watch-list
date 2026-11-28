@@ -107,6 +107,8 @@ integration:
     baseUrl: http://localhost:9696
   qbit:
     url: http://localhost:8080
+    # How long to wait for a magnet link metadata to be resolved before adding the torrent
+    metadata-timeout: 60s
 
 download:
   min-free-disk-space: 40GB
