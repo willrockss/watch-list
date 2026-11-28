@@ -53,6 +53,7 @@ import static io.kluev.watchlist.app.downloadcontent.DownloadContentProcessStatu
 import static io.kluev.watchlist.app.downloadcontent.DownloadContentProcessStatus.PAUSED;
 import static io.kluev.watchlist.app.downloadcontent.DownloadContentProcessStatus.PROCESSING;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -285,6 +286,112 @@ class DownloadProcessCoordinatorIntegrationTest {
         assertThat(eventRecorder.all()).isEmpty();
     }
 
+    // ------------------------------------------------------------------
+    // Phase 5 — coordinator end-to-end tests with a mocked QBitClient.
+    // 5.3/5.4 are adapted to the revised decisions from phase 2: the strict
+    // contentPath invariant (a null path is a hard error, the process stays
+    // INITIAL and is retried) replaced start() polling, so there is no
+    // "PAUSED with null content_path" and no polling-based started event.
+    // ------------------------------------------------------------------
+
+    @Test
+    void linkOnlyProcess_whenGatesPass_singleTickEnqueuesAndStarts() {
+        save(linkProcess("kinopoisk-t040"));
+
+        coordinator.tick();
+
+        var record = dbRow("kinopoisk-t040");
+        assertThat(record.status()).isEqualTo(PROCESSING.name());
+        assertThat(record.torrInfoHash()).isEqualTo(TORR_HASH);
+        assertThat(record.contentPath()).isEqualTo(CONTENT_PATH);
+        verify(qBitClient).addTorrByLinkPaused(MAGNET_LINK, new ContentItemIdentity("kinopoisk-t040"));
+        verify(qBitClient, never()).addTorrByFilePaused(anyString(), any(ContentItemIdentity.class));
+        verify(qBitClient).start(any(EnqueuedTorr.class));
+        assertThat(eventRecorder.enqueued()).hasSize(1);
+        assertThat(eventRecorder.started()).hasSize(1);
+        assertThat(eventRecorder.started().getFirst().contentPath()).isEqualTo(CONTENT_PATH);
+    }
+
+    @Test
+    void linkProcess_enqueuePausedThrows_propagates_noEvents_staysInitial() {
+        when(qBitClient.addTorrByLinkPaused(anyString(), any(ContentItemIdentity.class)))
+                .thenThrow(new RuntimeException("Unable to fetch metadata for " + MAGNET_LINK));
+        save(linkProcess("kinopoisk-t041"));
+
+        assertThatThrownBy(() -> coordinator.tick())
+                .isInstanceOf(RuntimeException.class)
+                .hasMessageContaining("Unable to fetch metadata");
+
+        assertThat(dbRow("kinopoisk-t041").status()).isEqualTo(INITIAL.name());
+        verify(qBitClient, never()).addTorrByFilePaused(anyString(), any(ContentItemIdentity.class));
+        assertThat(eventRecorder.all()).isEmpty();
+    }
+
+    @Test
+    void linkProcess_enqueueFailure_isRetriedOnNextTick() {
+        // A failed enqueue (e.g. metadata timeout) is a hard error: the process stays
+        // INITIAL and is retried on the next tick — the add is idempotent by tag.
+        when(qBitClient.addTorrByLinkPaused(anyString(), any(ContentItemIdentity.class)))
+                .thenThrow(new RuntimeException("metadata timeout"))
+                .thenReturn(new EnqueuedTorr(TORR_HASH, CONTENT_PATH, 0, 1024L));
+        save(linkProcess("kinopoisk-t042"));
+
+        assertThatThrownBy(() -> coordinator.tick()).hasMessageContaining("metadata timeout");
+        assertThat(dbRow("kinopoisk-t042").status()).isEqualTo(INITIAL.name());
+        assertThat(eventRecorder.all()).isEmpty();
+
+        coordinator.tick();
+
+        var record = dbRow("kinopoisk-t042");
+        assertThat(record.status()).isEqualTo(PROCESSING.name());
+        verify(qBitClient, times(2)).addTorrByLinkPaused(MAGNET_LINK, new ContentItemIdentity("kinopoisk-t042"));
+        assertThat(eventRecorder.enqueued()).hasSize(1);
+        assertThat(eventRecorder.started()).hasSize(1);
+    }
+
+    @Test
+    void pausedLinkProcess_start_publishesStartedEventWithResolvedContentPath() {
+        // The content path is resolved at enqueue time (metadata fetched before add) and
+        // persisted, so the later start publishes the already-resolved path — no polling.
+        when(movieRepository.getMoviesReadyToWatch())
+                .thenReturn(List.of(mock(MovieItem.class), mock(MovieItem.class), mock(MovieItem.class), mock(MovieItem.class)));
+        save(linkProcess("kinopoisk-t043"));
+
+        coordinator.tick(); // quota full: enqueuePaused only -> PAUSED with resolved content path
+
+        var paused = dbRow("kinopoisk-t043");
+        assertThat(paused.status()).isEqualTo(PAUSED.name());
+        assertThat(paused.contentPath()).isEqualTo(CONTENT_PATH);
+        assertThat(eventRecorder.started()).isEmpty();
+
+        when(movieRepository.getMoviesReadyToWatch()).thenReturn(List.of());
+        resetCoordinatorCache(); // force cache refresh so the released quota is picked up
+        coordinator.tick();      // gates pass: start the paused torrent
+
+        var record = dbRow("kinopoisk-t043");
+        assertThat(record.status()).isEqualTo(PROCESSING.name());
+        verify(qBitClient).start(any(EnqueuedTorr.class));
+        assertThat(eventRecorder.enqueued()).hasSize(1);
+        assertThat(eventRecorder.started()).hasSize(1);
+        assertThat(eventRecorder.started().getFirst().identity())
+                .isEqualTo(new ContentItemIdentity("kinopoisk-t043"));
+        assertThat(eventRecorder.started().getFirst().contentPath()).isEqualTo(CONTENT_PATH);
+    }
+
+    @Test
+    void pausedLinkProcess_whenTorrentNotFound_startThrows_noStartedEvent_staysPaused() {
+        when(qBitClient.findByIdTagOrNull(any(ContentItemIdentity.class))).thenReturn(null);
+        save(pausedLinkProcess("kinopoisk-t044"));
+
+        assertThatThrownBy(() -> coordinator.tick())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Unable to find paused torr");
+
+        assertThat(dbRow("kinopoisk-t044").status()).isEqualTo(PAUSED.name());
+        verify(qBitClient, never()).start(any(EnqueuedTorr.class));
+        assertThat(eventRecorder.started()).isEmpty();
+    }
+
     private DownloadContentProcess process(String identity) {
         return DownloadContentProcess.builder()
                 .contentItemIdentity(new ContentItemIdentity(identity))
@@ -304,6 +411,16 @@ class DownloadProcessCoordinatorIntegrationTest {
                 .contentItemIdentity(new ContentItemIdentity(identity))
                 .torrFilePath("/tmp/" + identity + ".torrent")
                 .status(PROCESSING)
+                .torrInfoHash(TORR_HASH)
+                .contentPath(CONTENT_PATH)
+                .build();
+    }
+
+    private DownloadContentProcess pausedLinkProcess(String identity) {
+        return DownloadContentProcess.builder()
+                .contentItemIdentity(new ContentItemIdentity(identity))
+                .link(MAGNET_LINK)
+                .status(PAUSED)
                 .torrInfoHash(TORR_HASH)
                 .contentPath(CONTENT_PATH)
                 .build();
