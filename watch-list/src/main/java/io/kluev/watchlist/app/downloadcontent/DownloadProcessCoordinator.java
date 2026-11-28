@@ -46,6 +46,7 @@ public class DownloadProcessCoordinator {
                 .builder()
                 .contentItemIdentity(new ContentItemIdentity(event.movieItem().getExternalId()))
                 .torrFilePath(event.torrFilename())
+                .link(event.link())
                 .build();
 
         downloadContentProcessDao.save(process);

@@ -22,6 +22,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -122,9 +123,13 @@ public class SearchContentHandler {
 
         var selectedContent = findSelectedDownloadableContentInfoOrNull(saga, resp);
         var torrFileContent = downloadableContentGateway.download(selectedContent);
-        var savedFilename = save(torrFileContent, saga);
-        chatGateway.sendMessage(rawResponse.chatId(), "`file://%s` был успешно скачан", savedFilename.replace("torrent", "tt"));
-        eventPublisher.publishEvent(new ContentSelectedForDownload(saga.getMovieItem(), savedFilename));
+        var saved = save(torrFileContent, saga);
+        if (saved.link() != null) {
+            chatGateway.sendMessage(rawResponse.chatId(), "`%s` будет скачан по magnet-ссылке", saga.getMovieItem().getTitle());
+        } else {
+            chatGateway.sendMessage(rawResponse.chatId(), "`file://%s` был успешно скачан", saved.path().replace("torrent", "tt"));
+        }
+        eventPublisher.publishEvent(new ContentSelectedForDownload(saga.getMovieItem(), saved.path(), saved.link()));
     }
 
     private DownloadableContentInfo findSelectedDownloadableContentInfoOrNull(
@@ -141,7 +146,12 @@ public class SearchContentHandler {
     }
 
     @SneakyThrows
-    private String save(FileContent torrFileContent, SearchContentSaga saga) {
+    private SavedContent save(FileContent torrFileContent, SearchContentSaga saga) {
+        if (SavedContent.isMagnet(torrFileContent)) {
+            var magnetUri = new String(torrFileContent.bytes(), StandardCharsets.UTF_8);
+            log.info("Magnet link for {} is passed as is, no torrent file is saved", saga.getMovieItem().getTitle());
+            return SavedContent.ofLink(magnetUri);
+        }
         String filename = switch (properties.getTorrFilenameStrategy()) {
             case EXTERNAL_ID -> saga.getMovieItem().getExternalId() + ".torrent";
             case ESCAPED -> torrFileContent.filename();
@@ -151,7 +161,7 @@ public class SearchContentHandler {
         FileUtils.writeByteArrayToFile(file, torrFileContent.bytes());
         log.info("{} was created", file.getCanonicalFile());
 
-        return file.getAbsolutePath();
+        return SavedContent.ofFile(file.getAbsolutePath());
     }
 
     @Getter

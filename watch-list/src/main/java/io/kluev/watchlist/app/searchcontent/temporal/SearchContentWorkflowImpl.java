@@ -48,12 +48,19 @@ public class SearchContentWorkflowImpl implements SearchContentWorkflow {
         Workflow.await(() -> selectedIndex != null);
 
         var content = found.get(selectedIndex);
-        var savedFilename = activities.downloadAndSave(content, req.toMovieItem());
-        activities.sendMessage(
-                command.response().chatId(),
-                "`file://%s` был успешно скачан",
-                savedFilename.replace("torrent", "tt"));
-        activities.publishContentSelected(req.toMovieItem(), savedFilename);
+        var saved = activities.downloadAndSave(content, movie);
+        if (saved.link() != null) {
+            activities.sendMessage(
+                    command.response().chatId(),
+                    "`%s` будет скачан по magnet-ссылке",
+                    movie.getTitle());
+        } else {
+            activities.sendMessage(
+                    command.response().chatId(),
+                    "`file://%s` был успешно скачан",
+                    saved.path().replace("torrent", "tt"));
+        }
+        activities.publishContentSelected(movie, saved);
     }
 
     @Override

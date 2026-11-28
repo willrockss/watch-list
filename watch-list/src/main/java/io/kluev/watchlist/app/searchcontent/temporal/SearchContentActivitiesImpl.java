@@ -4,6 +4,7 @@ import io.kluev.watchlist.app.DownloadableContentInfo;
 import io.kluev.watchlist.app.DownloadableContentGateway;
 import io.kluev.watchlist.app.chat.ChatGateway;
 import io.kluev.watchlist.app.event.ContentSelectedForDownload;
+import io.kluev.watchlist.app.searchcontent.SavedContent;
 import io.kluev.watchlist.domain.MovieItem;
 import io.kluev.watchlist.infra.config.props.SearchContentProperties;
 import io.temporal.spring.boot.ActivityImpl;
@@ -15,6 +16,7 @@ import org.jetbrains.annotations.NotNull;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -60,8 +62,13 @@ public class SearchContentActivitiesImpl implements SearchContentActivities {
 
     @Override
     @SneakyThrows
-    public String downloadAndSave(DownloadableContentInfo content, MovieItem movie) {
+    public SavedContent downloadAndSave(DownloadableContentInfo content, MovieItem movie) {
         var torrFileContent = downloadableContentGateway.download(content);
+        if (SavedContent.isMagnet(torrFileContent)) {
+            var magnetUri = new String(torrFileContent.bytes(), StandardCharsets.UTF_8);
+            log.info("Magnet link for {} is passed as is, no torrent file is saved", content.getTitle());
+            return SavedContent.ofLink(magnetUri);
+        }
         String filename = switch (properties.getTorrFilenameStrategy()) {
             case EXTERNAL_ID -> movie.getExternalId() + ".torrent";
             case ESCAPED -> torrFileContent.filename();
@@ -71,7 +78,7 @@ public class SearchContentActivitiesImpl implements SearchContentActivities {
         FileUtils.writeByteArrayToFile(file, torrFileContent.bytes());
         log.info("{} was created", file.getCanonicalFile());
 
-        return file.getAbsolutePath();
+        return SavedContent.ofFile(file.getAbsolutePath());
     }
 
     @Override
@@ -80,8 +87,8 @@ public class SearchContentActivitiesImpl implements SearchContentActivities {
     }
 
     @Override
-    public void publishContentSelected(MovieItem movie, String savedFilename) {
-        eventPublisher.publishEvent(new ContentSelectedForDownload(movie, savedFilename));
+    public void publishContentSelected(MovieItem movie, SavedContent saved) {
+        eventPublisher.publishEvent(new ContentSelectedForDownload(movie, saved.path(), saved.link()));
     }
 
     private @NotNull List<DownloadableContentInfo> findDownloadableContent(MovieItem item, @NotNull Predicate<DownloadableContentInfo> filter) {

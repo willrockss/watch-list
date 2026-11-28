@@ -119,7 +119,8 @@ class DownloadProcessCoordinatorIntegrationTest {
     void contentSelected_event_persistsInitialProcess() throws InterruptedException {
         eventPublisher.publishEvent(new ContentSelectedForDownload(
                 MovieItem.create("Movie A", "Movie A", 2024, "kinopoisk-t010"),
-                "/tmp/t010.torrent"));
+                "/tmp/t010.torrent",
+                null));
 
         var record = awaitRow("kinopoisk-t010");
 
