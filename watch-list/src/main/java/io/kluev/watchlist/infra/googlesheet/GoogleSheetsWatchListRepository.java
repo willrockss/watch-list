@@ -5,6 +5,7 @@ import com.google.api.services.sheets.v4.model.*;
 import io.kluev.watchlist.app.downloadcontent.event.ContentItemDownloadFinishedEvent;
 import io.kluev.watchlist.app.downloadcontent.event.ContentItemDownloadStartedEvent;
 import io.kluev.watchlist.app.downloadcontent.event.ContentItemEnqueuedEvent;
+import io.kluev.watchlist.app.downloadcontent.event.DownloadContentProcessStatusChangedEvent;
 import io.kluev.watchlist.domain.MovieItem;
 import io.kluev.watchlist.domain.MovieRepository;
 import io.kluev.watchlist.infra.config.props.GoogleSheetProperties;
@@ -226,7 +227,36 @@ public class GoogleSheetsWatchListRepository implements MovieRepository {
         log.info("Mark {} as watched with result {}", kinopoiskId, resp);
     }
 
-    @EventListener(ContentItemEnqueuedEvent.class)
+    /**
+     * Keeps the sheet in sync with the {@link io.kluev.watchlist.app.downloadcontent.DownloadContentProcess}
+     * lifecycle. Fired on every real status transition, so the row is (re)written at each one —
+     * "ENQUEUED" at enqueue, "DOWNLOADING" at start, "READY" at finish — with the resolved "File"
+     * path whenever it is known. A missed or failed write at one transition is healed by the next
+     * one. A path that is not (yet) known rewrites only the status and keeps the existing "File"
+     * cell as is. A failed write is logged and swallowed: it must not kill the coordinator's tick,
+     * and the next transition re-syncs the row anyway.
+     */
+    @EventListener(DownloadContentProcessStatusChangedEvent.class)
+    public void onDownloadProcessStatusChanged(DownloadContentProcessStatusChangedEvent event) {
+        var sheetStatus = switch (event.status()) {
+            case INITIAL, PAUSED -> "ENQUEUED";
+            case PROCESSING -> "DOWNLOADING";
+            case FINISHED -> "READY";
+            case ERROR -> "ERROR";
+        };
+        try {
+            var itemIndex = findRowIndexByItemKinopoiskIdOrNull(event.identity().value());
+            if (itemIndex == null) {
+                log.error("Unable to find row by {}. Do nothing", event.identity());
+                return;
+            }
+            updateStatusAndContentPath(itemIndex, sheetStatus, event.contentPath());
+        } catch (IOException e) {
+            log.error("Unable to update sheet status {} for {}", sheetStatus, event.identity(), e);
+        }
+    }
+
+    @Deprecated
     public void markAsEnqueued(ContentItemEnqueuedEvent event) throws IOException {
         var itemIndex = findRowIndexByItemKinopoiskIdOrNull(event.identity().value());
         if (itemIndex == null) {
@@ -236,7 +266,7 @@ public class GoogleSheetsWatchListRepository implements MovieRepository {
         updateStatus(itemIndex, "ENQUEUED");
     }
 
-    @EventListener(ContentItemDownloadStartedEvent.class)
+    @Deprecated
     public void markAsStarted(ContentItemDownloadStartedEvent event) throws IOException {
         var itemIndex = findRowIndexByItemKinopoiskIdOrNull(event.identity().value());
         if (itemIndex == null) {
@@ -246,7 +276,7 @@ public class GoogleSheetsWatchListRepository implements MovieRepository {
         updateStatusAndContentPath(itemIndex, "DOWNLOADING", event.contentPath());
     }
 
-    @EventListener(ContentItemDownloadFinishedEvent.class)
+    @Deprecated
     public void markAsFinished(ContentItemDownloadFinishedEvent event) throws IOException {
         var itemIndex = findRowIndexByItemKinopoiskIdOrNull(event.identity().value());
         if (itemIndex == null) {
@@ -298,7 +328,12 @@ public class GoogleSheetsWatchListRepository implements MovieRepository {
         update(statusRange, List.of(status));
     }
 
-    private void updateStatusAndContentPath(int rowIndex, String status, String contentPath) throws IOException {
+    private void updateStatusAndContentPath(int rowIndex, String status, @Nullable String contentPath) throws IOException {
+        if (contentPath == null) {
+            // Path is not (yet) known — update only the status and keep the existing File cell as is.
+            updateStatus(rowIndex, status);
+            return;
+        }
         var oneBasedRowNumber = rowIndex + 1;
         var range = "Посмотреть!K" + oneBasedRowNumber + ":L" + oneBasedRowNumber; // TODO read from properties
         update(range, List.of(status, contentPath));

@@ -6,6 +6,7 @@ import ch.qos.logback.core.read.ListAppender;
 import io.kluev.watchlist.app.downloadcontent.event.ContentItemDownloadFinishedEvent;
 import io.kluev.watchlist.app.downloadcontent.event.ContentItemDownloadStartedEvent;
 import io.kluev.watchlist.app.downloadcontent.event.ContentItemEnqueuedEvent;
+import io.kluev.watchlist.app.downloadcontent.event.DownloadContentProcessStatusChangedEvent;
 import io.kluev.watchlist.app.event.ContentSelectedForDownload;
 import io.kluev.watchlist.domain.MovieItem;
 import io.kluev.watchlist.domain.MovieRepository;
@@ -269,11 +270,17 @@ class DownloadProcessCoordinatorIntegrationTest {
         when(qBitClient.findByIdTagOrNull(any(ContentItemIdentity.class)))
                 .thenReturn(new EnqueuedTorr(TORR_HASH, CONTENT_PATH, 50, 1024L));
         save(processingProcess("kinopoisk-t030"));
+        persistEnqueueState("kinopoisk-t030");
 
         coordinator.tick();
 
         assertThat(dbRow("kinopoisk-t030").status()).isEqualTo(FINISHED.name());
         assertThat(eventRecorder.finished()).hasSize(1);
+        assertThat(eventRecorder.statusChanged()).hasSize(1);
+        assertThat(eventRecorder.statusChanged().getFirst().status()).isEqualTo(FINISHED);
+        assertThat(eventRecorder.statusChanged().getFirst().identity())
+                .isEqualTo(new ContentItemIdentity("kinopoisk-t030"));
+        assertThat(eventRecorder.statusChanged().getFirst().contentPath()).isEqualTo(CONTENT_PATH);
     }
 
     @Test
@@ -310,6 +317,11 @@ class DownloadProcessCoordinatorIntegrationTest {
         assertThat(eventRecorder.enqueued()).hasSize(1);
         assertThat(eventRecorder.started()).hasSize(1);
         assertThat(eventRecorder.started().getFirst().contentPath()).isEqualTo(CONTENT_PATH);
+        // same tick: enqueue (INITIAL -> PAUSED) then start (PAUSED -> PROCESSING)
+        assertThat(eventRecorder.statusChanged())
+                .extracting(DownloadContentProcessStatusChangedEvent::status)
+                .containsExactly(PAUSED, PROCESSING);
+        assertThat(eventRecorder.statusChanged().getLast().contentPath()).isEqualTo(CONTENT_PATH);
     }
 
     @Test
@@ -416,6 +428,21 @@ class DownloadProcessCoordinatorIntegrationTest {
                 .build();
     }
 
+    /**
+     * The DAO INSERT persists only the INITIAL-state columns; content_path/torr_info_hash reach the
+     * DB via the enqueue-time UPDATE in the real flow. Emulate that persisted state for fixtures that
+     * are inserted directly with a later status.
+     */
+    private void persistEnqueueState(String identity) {
+        jdbcClient.sql(
+                "UPDATE download_content_process SET content_path = :contentPath, torr_info_hash = :torrInfoHash "
+                        + "WHERE content_item_identity = :identity")
+                .param("contentPath", CONTENT_PATH)
+                .param("torrInfoHash", TORR_HASH)
+                .param("identity", identity)
+                .update();
+    }
+
     private DownloadContentProcess pausedLinkProcess(String identity) {
         return DownloadContentProcess.builder()
                 .contentItemIdentity(new ContentItemIdentity(identity))
@@ -501,7 +528,8 @@ class DownloadProcessCoordinatorIntegrationTest {
         @EventListener({
                 ContentItemEnqueuedEvent.class,
                 ContentItemDownloadStartedEvent.class,
-                ContentItemDownloadFinishedEvent.class
+                ContentItemDownloadFinishedEvent.class,
+                DownloadContentProcessStatusChangedEvent.class
         })
         public void record(Object event) {
             events.add(event);
@@ -515,6 +543,13 @@ class DownloadProcessCoordinatorIntegrationTest {
             return events.stream()
                     .filter(ContentItemEnqueuedEvent.class::isInstance)
                     .map(ContentItemEnqueuedEvent.class::cast)
+                    .toList();
+        }
+
+        List<DownloadContentProcessStatusChangedEvent> statusChanged() {
+            return events.stream()
+                    .filter(DownloadContentProcessStatusChangedEvent.class::isInstance)
+                    .map(DownloadContentProcessStatusChangedEvent.class::cast)
                     .toList();
         }
 

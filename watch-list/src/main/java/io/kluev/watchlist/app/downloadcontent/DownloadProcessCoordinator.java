@@ -3,6 +3,7 @@ package io.kluev.watchlist.app.downloadcontent;
 import io.kluev.watchlist.app.downloadcontent.event.ContentItemDownloadFinishedEvent;
 import io.kluev.watchlist.app.downloadcontent.event.ContentItemDownloadStartedEvent;
 import io.kluev.watchlist.app.downloadcontent.event.ContentItemEnqueuedEvent;
+import io.kluev.watchlist.app.downloadcontent.event.DownloadContentProcessStatusChangedEvent;
 import io.kluev.watchlist.app.event.ContentSelectedForDownload;
 import io.kluev.watchlist.domain.MovieRepository;
 import io.kluev.watchlist.infra.config.props.DownloadProperties;
@@ -92,9 +93,11 @@ public class DownloadProcessCoordinator {
                     return;
                 }
                 log.info("Enqueue and starting download process {}", process);
+                var statusBefore = process.getStatus();
                 process.enqueuePaused(qBitClient);
                 process.start(qBitClient);
                 downloadContentProcessDao.save(process);
+                publishStatusChanged(process, statusBefore);
                 eventPublisher.publishEvent(new ContentItemDownloadStartedEvent(
                         process.getContentItemIdentity(), process.getContentPath()
                 ));
@@ -116,17 +119,21 @@ public class DownloadProcessCoordinator {
                     return;
                 }
                 log.info("Start download process {}", process);
+                var statusBefore = process.getStatus();
                 process.start(qBitClient);
                 downloadContentProcessDao.save(process);
+                publishStatusChanged(process, statusBefore);
                 eventPublisher.publishEvent(new ContentItemDownloadStartedEvent(
                         process.getContentItemIdentity(), process.getContentPath()
                 ));
             }
             case PROCESSING -> {
                 log.info("Handle processing process {}", process);
+                var statusBefore = process.getStatus();
                 var finished = process.checkFinished(qBitClient);
                 if (finished) {
                     downloadContentProcessDao.save(process);
+                    publishStatusChanged(process, statusBefore);
                     eventPublisher.publishEvent(new ContentItemDownloadFinishedEvent(process.getContentItemIdentity()));
                     markCacheExpired();
                 }
@@ -137,10 +144,26 @@ public class DownloadProcessCoordinator {
     private void enqueueNewAsPaused() {
         activeProcessesCache.stream().filter(DownloadContentProcess::hasInitialStatus).forEach(it -> {
             log.info("Enqueue {} into qBittorrent paused", it);
+            var statusBefore = it.getStatus();
             it.enqueuePaused(qBitClient);
             downloadContentProcessDao.save(it);
+            publishStatusChanged(it, statusBefore);
             eventPublisher.publishEvent(new ContentItemEnqueuedEvent(it.getContentItemIdentity()));
         });
+    }
+
+    /**
+     * Publishes {@link DownloadContentProcessStatusChangedEvent} when the process actually changed
+     * its status during the current tick. Lets listeners (e.g. the Google Sheets sync) follow the
+     * whole process lifecycle, including transitions (PAUSED) that have no dedicated fine-grained
+     * event, and carries the resolved content path for backfilling.
+     */
+    private void publishStatusChanged(DownloadContentProcess process, DownloadContentProcessStatus previousStatus) {
+        if (process.getStatus() == previousStatus) {
+            return;
+        }
+        eventPublisher.publishEvent(new DownloadContentProcessStatusChangedEvent(
+                process.getContentItemIdentity(), process.getStatus(), process.getContentPath()));
     }
 
     private boolean hasEnoughReadyToWatchMovies() {
