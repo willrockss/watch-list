@@ -1,5 +1,5 @@
 # Build stage
-FROM gradle:9.8-jdk21-alpine AS builder
+FROM gradle:9.8-jdk25-alpine AS builder
 WORKDIR /app
 COPY build.gradle .
 COPY settings.gradle .
@@ -8,7 +8,7 @@ COPY src ./src
 RUN gradle clean build -x test --no-daemon
 
 # Runtime stage
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 
 # Copy the built JAR from the builder stage

@@ -13,7 +13,11 @@ rewrite {
 group = 'io.kluev'
 version = providers.gradleProperty("appVersion").get()
 
-java.sourceCompatibility = '21'
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
 
 tasks.withType(JavaCompile).configureEach {
     options.compilerArgs << '-Xlint:deprecation'
