@@ -13,8 +13,9 @@ import jakarta.annotation.Nullable;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
-import org.springframework.context.event.EventListener;
 import org.springframework.retry.support.RetryTemplate;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.util.Assert;
 
 import java.io.IOException;
@@ -24,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.IntStream;
 
 @Slf4j
@@ -99,7 +101,7 @@ public class GoogleSheetsWatchListRepository implements MovieRepository {
     }
 
     private @NotNull List<List<Object>> findToWatchMoviesRows() throws IOException {
-        return retryTemplate.execute(context -> {
+        return retryTemplate.execute(_ -> {
             var result = service.spreadsheets().values().get(properties.getSpreadsheetId(), TO_WATCH_READ_RANGE).execute();
             var values = result.getValues();
             return values == null ? List.of() : values;
@@ -236,7 +238,8 @@ public class GoogleSheetsWatchListRepository implements MovieRepository {
      * cell as is. A failed write is logged and swallowed: it must not kill the coordinator's tick,
      * and the next transition re-syncs the row anyway.
      */
-    @EventListener(DownloadContentProcessStatusChangedEvent.class)
+    @Async
+    @TransactionalEventListener
     public void onDownloadProcessStatusChanged(DownloadContentProcessStatusChangedEvent event) {
         var sheetStatus = switch (event.status()) {
             case INITIAL, PAUSED -> "ENQUEUED";
@@ -245,7 +248,8 @@ public class GoogleSheetsWatchListRepository implements MovieRepository {
             case ERROR -> "ERROR";
         };
         try {
-            var itemIndex = findRowIndexByItemKinopoiskIdOrNull(event.identity().value());
+            var itemIndex = findRowIndexByItemKinopoiskId(event.identity().value())
+                    .orElse(null);
             if (itemIndex == null) {
                 log.error("Unable to find row by {}. Do nothing", event.identity());
                 return;
@@ -292,6 +296,7 @@ public class GoogleSheetsWatchListRepository implements MovieRepository {
      * try to find among them.
      * @return row index. 0 is the first row
      */
+    @Deprecated
     private Integer findRowIndexByItemKinopoiskIdOrNull(@NotNull String kinopoiskId) {
         Assert.notNull(kinopoiskId, "kinopoiskId cannot be null");
 
@@ -320,6 +325,35 @@ public class GoogleSheetsWatchListRepository implements MovieRepository {
             );
         }
         return null;
+    }
+
+    private Optional<Integer> findRowIndexByItemKinopoiskId(@NotNull String kinopoiskId) {
+        Assert.notNull(kinopoiskId, "kinopoiskId cannot be null");
+
+        var range = "'Посмотреть'!J2:J22"; // TODO read from properties
+        try {
+            var result = service.spreadsheets().values().get(properties.getSpreadsheetId(), range).execute();
+            var values = result.getValues();
+            if (values == null) {
+                return Optional.empty();
+            }
+            for(int i = 0; i < values.size(); i++) {
+                List<Object> row = values.get(i);
+                if (row.isEmpty()) {
+                    continue;
+                }
+                if (kinopoiskId.equals(row.getFirst())) {
+                    return Optional.of(i + 1); // TODO read from properties
+                }
+            }
+        } catch (IOException e) {
+            var msg = "Unable to fetch first 20 rows from %s, range %s.".formatted(
+                    properties.getSpreadsheetId(),
+                    range
+            );
+            throw new RuntimeException(msg, e);
+        }
+        return Optional.empty();
     }
 
     private void updateStatus(int rowIndex, String status) throws IOException {

@@ -12,8 +12,9 @@ import io.kluev.watchlist.domain.MovieItem;
 import io.kluev.watchlist.domain.MovieRepository;
 import io.kluev.watchlist.infra.downloadcontent.DownloadContentProcessDao;
 import io.kluev.watchlist.infra.downloadcontent.DownloadContentProcessDbRecord;
-import io.kluev.watchlist.infra.downloadcontent.DownloadContentTaskDbRecordRowMapper;
 import io.kluev.watchlist.infra.googlesheet.clientimpl.GoogleSheetsClient;
+import org.awaitility.Awaitility;
+import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -22,15 +23,22 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.scheduling.TaskScheduler;
-import org.springframework.scheduling.Trigger;
+import org.springframework.modulith.events.EventPublication;
+import org.springframework.modulith.events.EventPublication.Status;
+import org.springframework.modulith.events.FailedEventPublications;
+import org.springframework.modulith.events.ResubmissionOptions;
+import org.springframework.modulith.events.core.EventPublicationRepository;
+import org.springframework.modulith.events.core.TargetEventPublication;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.util.unit.DataSize;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -38,16 +46,13 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.lang.reflect.Field;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static io.kluev.watchlist.app.downloadcontent.DownloadContentProcessStatus.FINISHED;
 import static io.kluev.watchlist.app.downloadcontent.DownloadContentProcessStatus.INITIAL;
@@ -63,10 +68,17 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+@EnableScheduling
 @SuppressWarnings("unused")
 @Tag("IntegrationTest")
 @Testcontainers
-@SpringBootTest(properties = "spring.temporal.start-workers=false")
+@SpringBootTest(properties = {
+        "download.tick=1d",
+        "spring.temporal.start-workers=false",
+        "logging.level.org.springframework.modulith=TRACE",
+        "logging.level.org.springframework.context.event=TRACE",
+        "logging.level.org.springframework.transaction.event=TRACE"
+})
 class DownloadProcessCoordinatorIntegrationTest {
 
     @Container
@@ -90,6 +102,12 @@ class DownloadProcessCoordinatorIntegrationTest {
     private ApplicationEventPublisher eventPublisher;
     @Autowired
     private EventRecorder eventRecorder;
+    @Autowired
+    private FailedEventPublications failedEventPublications;
+    @Autowired
+    private EventPublicationRepository publicationRepository;
+    @Autowired
+    private TransactionOperations tx;
 
     @MockitoBean
     private QBitClient qBitClient;
@@ -103,6 +121,10 @@ class DownloadProcessCoordinatorIntegrationTest {
     @BeforeEach
     void setUp() {
         jdbcClient.sql("DELETE FROM download_content_process").update();
+        publicationRepository.deleteCompletedPublications();
+        publicationRepository.deletePublications(publicationRepository.findIncompletePublications().stream()
+                .map(EventPublication::getIdentifier)
+                .toList());
         resetCoordinatorCache();
         eventRecorder.clear();
 
@@ -115,6 +137,12 @@ class DownloadProcessCoordinatorIntegrationTest {
                 .thenReturn(new EnqueuedTorr(TORR_HASH, CONTENT_PATH, 0, 1024L));
         when(qBitClient.findByIdTagOrNull(any(ContentItemIdentity.class)))
                 .thenReturn(new EnqueuedTorr(TORR_HASH, CONTENT_PATH, 0, 1024L));
+
+        var isRunning = (AtomicBoolean) ReflectionTestUtils.getField(
+                coordinator,
+                "isRunning"
+        );
+        isRunning.set(false);
     }
 
     @AfterEach
@@ -124,12 +152,19 @@ class DownloadProcessCoordinatorIntegrationTest {
     }
 
     @Test
-    void contentSelected_event_persistsInitialProcess() throws InterruptedException {
-        eventPublisher.publishEvent(new ContentSelectedForDownload(
-                MovieItem.create("Movie A", "Movie A", 2024, "kinopoisk-t010"),
-                "/tmp/t010.torrent",
-                null));
+    void contentSelected_event_persistsInitialProcess() {
+        // given
+        var isRunning = (AtomicBoolean) ReflectionTestUtils.getField(
+                coordinator,
+                "isRunning"
+        );
+        isRunning.set(true);
 
+        // when
+        publishContentSelected(MovieItem.create("Movie A", "Movie A", 2024, "kinopoisk-t010"),
+                "/tmp/t010.torrent", null);
+
+        // then
         var record = awaitRow("kinopoisk-t010");
 
         assertThat(record.status()).isEqualTo(INITIAL.name());
@@ -138,18 +173,90 @@ class DownloadProcessCoordinatorIntegrationTest {
     }
 
     @Test
-    void linkSelected_event_persistsInitialProcessWithLink() throws InterruptedException {
-        eventPublisher.publishEvent(new ContentSelectedForDownload(
-                MovieItem.create("Movie B", "Movie B", 2024, "kinopoisk-t012"),
-                null,
-                MAGNET_LINK));
+    void linkSelected_event_persistsInitialProcessWithLink() {
+        // given
+        var isRunning = (AtomicBoolean) ReflectionTestUtils.getField(
+                coordinator,
+                "isRunning"
+        );
+        isRunning.set(true);
 
+        // when
+        publishContentSelected(MovieItem.create("Movie B", "Movie B", 2024, "kinopoisk-t012"),
+                null, MAGNET_LINK);
+
+        // then
         var record = awaitRow("kinopoisk-t012");
 
         assertThat(record.status()).isEqualTo(INITIAL.name());
         assertThat(record.contentItemIdentity()).isEqualTo("kinopoisk-t012");
         assertThat(record.torrFilePath()).isNull();
         assertThat(record.link()).isEqualTo(MAGNET_LINK);
+    }
+
+    // ------------------------------------------------------------------
+    // Durable event publication (Spring Modulith event publication registry).
+    // ContentSelectedForDownload is consumed by a transactional event listener,
+    // so the registry records an event_publication row that is only completed
+    // once the coordinator has persisted the process.
+    // ------------------------------------------------------------------
+    @Test
+    void contentSelected_event_isRecordedAndCompletedInPublicationRegistry() {
+        publishContentSelected(MovieItem.create("Movie A", "Movie A", 2024, "kinopoisk-t060"),
+                "/tmp/t060.torrent", null);
+
+        awaitRow("kinopoisk-t060");
+        var publication = awaitPublicationWithStatus("kinopoisk-t060", Status.COMPLETED);
+
+        assertThat(publication.getEvent()).isInstanceOf(ContentSelectedForDownload.class);
+        assertThat(publication.getTargetIdentifier().getValue()).contains("DownloadProcessCoordinator.handle");
+        assertThat(publication.getCompletionDate()).isPresent();
+    }
+
+    @Test
+    void failedListener_leavesPublicationIncomplete_andIsResubmitted() {
+        // Given the listener cannot persist its process (the content item identity already exists,
+        // violating the unique constraint) the event publication must stay incomplete.
+        save(process("kinopoisk-t061"));
+
+        publishContentSelected(MovieItem.create("Movie A", "Movie A", 2024, "kinopoisk-t061"),
+                "/tmp/t061.torrent", null);
+
+        var failed = awaitPublicationWithStatus("kinopoisk-t061", Status.FAILED);
+        assertThat(failed.getCompletionDate()).isEmpty();
+
+        // When the blocking condition is removed and the failed publication is resubmitted...
+        jdbcClient.sql("DELETE FROM download_content_process WHERE content_item_identity = :identity")
+                .param("identity", "kinopoisk-t061")
+                .update();
+        failedEventPublications.resubmit(ResubmissionOptions.defaults());
+
+        // ...then the listener runs again and the process is persisted, completing the publication.
+        var record = awaitRow("kinopoisk-t061");
+        assertThat(record.torrFilePath()).isEqualTo("/tmp/t061.torrent");
+        awaitPublicationWithStatus("kinopoisk-t061", Status.COMPLETED);
+    }
+
+    private TargetEventPublication awaitPublicationWithStatus(String identity, Status status) {
+        try {
+            return Awaitility.await()
+                    .atMost(Duration.ofSeconds(10))
+                    .pollInterval(Duration.ofMillis(100))
+                    .until(() -> publicationRepository.findByStatus(status).stream()
+                                    .filter(it -> it.getEvent() instanceof ContentSelectedForDownload event
+                                            && identity.equals(event.movieItem().getExternalId()))
+                                    .findFirst(),
+                            Optional::isPresent)
+                    .orElseThrow();
+        } catch (ConditionTimeoutException e) {
+            throw new AssertionError(
+                    "No '" + status + "' event publication appeared within timeout for " + identity, e);
+        }
+    }
+
+    void publishContentSelected(MovieItem movieItem, String torrFilename, String link) {
+        tx.executeWithoutResult(s ->
+                eventPublisher.publishEvent(new ContentSelectedForDownload(movieItem, torrFilename, link)));
     }
 
     @Test
@@ -458,25 +565,22 @@ class DownloadProcessCoordinatorIntegrationTest {
     }
 
     private DownloadContentProcessDbRecord dbRow(String identity) {
-        return jdbcClient.sql("SELECT * FROM download_content_process WHERE content_item_identity = :identity")
-                .param("identity", identity)
-                .query(DownloadContentTaskDbRecordRowMapper.INSTANCE)
-                .optional()
+         return dao.findByContentItemIdentity(identity)
                 .orElseThrow(() -> new AssertionError("No download_content_process row for " + identity));
     }
 
-    private DownloadContentProcessDbRecord awaitRow(String identity) throws InterruptedException {
-        for (int i = 0; i < 100; i++) {
-            var row = jdbcClient.sql("SELECT * FROM download_content_process WHERE content_item_identity = :identity")
-                    .param("identity", identity)
-                    .query(DownloadContentTaskDbRecordRowMapper.INSTANCE)
-                    .optional();
-            if (row.isPresent()) {
-                return row.get();
-            }
-            Thread.sleep(100);
+    private DownloadContentProcessDbRecord awaitRow(String identity) {
+        try {
+            return Awaitility.await()
+                    .atMost(Duration.ofSeconds(10))
+                    .pollInterval(Duration.ofMillis(100))
+                    .until(() -> dao.findByContentItemIdentity(identity),
+                            Optional::isPresent)
+                    .orElseThrow();
+        } catch (ConditionTimeoutException e) {
+            throw new AssertionError(
+                    "No download_content_process row appeared within timeout for " + identity, e);
         }
-        throw new AssertionError("No download_content_process row appeared within timeout for " + identity);
     }
 
     private ListAppender<ILoggingEvent> attachCoordinatorLogs() {
@@ -516,10 +620,6 @@ class DownloadProcessCoordinatorIntegrationTest {
             return new EventRecorder();
         }
 
-        @Bean(name = "taskScheduler")
-        TaskScheduler taskScheduler() {
-            return new NeverRunTaskScheduler();
-        }
     }
 
     static class EventRecorder {
@@ -569,44 +669,6 @@ class DownloadProcessCoordinatorIntegrationTest {
 
         List<Object> all() {
             return List.copyOf(events);
-        }
-    }
-
-static class NeverRunTaskScheduler implements TaskScheduler {
-        private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor();
-
-        @Override
-        public ScheduledFuture<?> schedule(Runnable task, Trigger trigger) {
-            return never();
-        }
-
-        @Override
-        public ScheduledFuture<?> schedule(Runnable task, Instant startTime) {
-            return never();
-        }
-
-        @Override
-        public ScheduledFuture<?> scheduleAtFixedRate(Runnable task, Duration period) {
-            return never();
-        }
-
-        @Override
-        public ScheduledFuture<?> scheduleAtFixedRate(Runnable task, Instant startTime, Duration period) {
-            return never();
-        }
-
-        @Override
-        public ScheduledFuture<?> scheduleWithFixedDelay(Runnable task, Duration delay) {
-            return never();
-        }
-
-        @Override
-        public ScheduledFuture<?> scheduleWithFixedDelay(Runnable task, Instant startTime, Duration delay) {
-            return never();
-        }
-
-        private ScheduledFuture<?> never() {
-            return executor.schedule(() -> { }, 365, TimeUnit.DAYS);
         }
     }
 }

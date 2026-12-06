@@ -20,6 +20,9 @@ spring:
       workflow-packages:
         - io.kluev.watchlist.app.searchmovie.temporal
         - io.kluev.watchlist.app.searchcontent.temporal
+  modulith:
+    events:
+      republish-outstanding-events-on-restart: true
 
 workflow-engine: TEMPORAL
 
@@ -111,8 +114,22 @@ integration:
     metadata-timeout: 60s
 
 download:
+  tick-delay: 5m
   min-free-disk-space: 40GB
   max-ready-to-watch: 4
+
+# Spring Modulith durable event publication registry (outbox) maintenance.
+outbox:
+  retry:
+    # How often incomplete publications are checked for resubmission.
+    fixed-delay: 10m
+    # Only resubmit publications that have been incomplete for at least this long.
+    min-age: 2m
+  cleanup:
+    # Cron for deleting completed publications. Default: every day at 3 a.m.
+    cron: "0 0 3 * * *"
+    # Only delete completed publications older than this.
+    min-age: 2m
 
 search-content:
   torrFolder: /home/${USER}/Downloads/torr

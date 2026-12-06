@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
 @RequiredArgsConstructor
 public class DownloadContentProcessDao {
@@ -37,6 +38,13 @@ public class DownloadContentProcessDao {
         FROM download_content_process
         WHERE status not in (:final_statuses)
         LIMIT :limit
+    """;
+
+    public static final String SELECT_PROCESS_BY_IDENTITY_SQL =
+    """
+        SELECT id, status, run_iteration, content_item_identity, torr_file_path, link, torr_info_hash, content_path, created_at, updated_at, next_run_after, context
+        FROM download_content_process
+        WHERE content_item_identity = :identity
     """;
 
     public final JdbcClient jdbcClient;
@@ -72,6 +80,15 @@ public class DownloadContentProcessDao {
                 .stream()
                 .map(this::toEntity)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<DownloadContentProcessDbRecord> findByContentItemIdentity(String identity) {
+        return jdbcClient
+                .sql(SELECT_PROCESS_BY_IDENTITY_SQL)
+                .param("identity", identity)
+                .query(DownloadContentTaskDbRecordRowMapper.INSTANCE)
+                .optional();
     }
 
     private DownloadContentProcessDbRecord toDbRecord(@NonNull DownloadContentProcess task) {

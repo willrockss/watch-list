@@ -15,6 +15,7 @@ import org.apache.commons.io.FileUtils;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -86,6 +87,7 @@ public class SearchContentActivitiesImpl implements SearchContentActivities {
         chatGateway.sendMessage(chatId, messageTemplate, args);
     }
 
+    @Transactional
     @Override
     public void publishContentSelected(MovieItem movie, SavedContent saved) {
         eventPublisher.publishEvent(new ContentSelectedForDownload(movie, saved.path(), saved.link()));

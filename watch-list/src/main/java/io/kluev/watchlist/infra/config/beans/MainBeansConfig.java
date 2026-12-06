@@ -74,6 +74,7 @@ import org.springframework.retry.backoff.FixedBackOffPolicy;
 import org.springframework.retry.policy.SimpleRetryPolicy;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.client.RestClient;
 import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
 import org.telegram.telegrambots.longpolling.TelegramBotsLongPollingApplication;
@@ -370,9 +371,17 @@ public class MainBeansConfig {
             QBitClient qBitClient,
             DownloadProperties downloadProperties,
             ApplicationEventPublisher eventPublisher,
-            MovieRepository movieRepository
+            MovieRepository movieRepository,
+            TransactionOperations tx
     ) {
-        return new DownloadProcessCoordinator(downloadContentProcessDao, qBitClient, downloadProperties, eventPublisher, movieRepository);
+        return new DownloadProcessCoordinator(
+                downloadContentProcessDao,
+                qBitClient,
+                downloadProperties,
+                eventPublisher,
+                movieRepository,
+                tx
+        );
     }
 
     @Bean

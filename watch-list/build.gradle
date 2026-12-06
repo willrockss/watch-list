@@ -45,6 +45,13 @@ repositories {
 }
 
 def restateVersion = "2.6.0"
+def springModulithVersion = "2.2.0"
+
+dependencyManagement {
+    imports {
+        mavenBom "org.springframework.modulith:spring-modulith-bom:${springModulithVersion}"
+    }
+}
 
 dependencies {
     implementation('org.springframework.boot:spring-boot-starter-webmvc')
@@ -53,6 +60,11 @@ dependencies {
     implementation('org.springframework.boot:spring-boot-starter-jdbc')
     implementation "org.springframework.boot:spring-boot-starter-restclient:4.0.10"
     implementation('org.springframework.boot:spring-boot-starter-actuator')
+
+    // Spring Modulith: durable application events (event publication registry)
+    implementation('org.springframework.modulith:spring-modulith-starter-core')
+    implementation('org.springframework.modulith:spring-modulith-starter-jdbc')
+    implementation('org.springframework.modulith:spring-modulith-events-core')
 
     implementation('org.apache.commons:commons-lang3:3.14.0')
     implementation('org.springframework.retry:spring-retry:2.0.13')
@@ -80,6 +92,7 @@ dependencies {
     testAnnotationProcessor('org.projectlombok:lombok')
     annotationProcessor "dev.restate:sdk-api-gen:${restateVersion}"
 
+    testImplementation('org.springframework.modulith:spring-modulith-starter-test')
     testImplementation('org.springframework.boot:spring-boot-starter-test')
     testImplementation('com.squareup.okhttp3:mockwebserver:4.12.0')
     testImplementation('com.maciejwalkowiak.spring:wiremock-spring-boot:2.1.2')

@@ -11,19 +11,21 @@ import io.kluev.watchlist.infra.downloadcontent.DownloadContentProcessDao;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.util.unit.DataSize;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
 @RequiredArgsConstructor
 public class DownloadProcessCoordinator {
+
     public static final long CACHE_TTL_MILLIS = TimeUnit.MINUTES.toMillis(15);
 
     private final DownloadContentProcessDao downloadContentProcessDao;
@@ -31,6 +33,8 @@ public class DownloadProcessCoordinator {
     private final DownloadProperties downloadProperties;
     private final ApplicationEventPublisher eventPublisher;
     private final MovieRepository movieRepository;
+    private final TransactionOperations tx;
+    private final AtomicBoolean isRunning = new AtomicBoolean(false);
 
     private final List<DownloadContentProcess> activeProcessesCache = new ArrayList<>();
     private volatile boolean insufficientDiskSpace = false;
@@ -39,8 +43,11 @@ public class DownloadProcessCoordinator {
     private volatile boolean readyToWatchLogPrinted = false;
     private volatile long nextCacheUpdateAfterTimestampMillis = 0L;
 
-    @Async
-    @EventListener(ContentSelectedForDownload.class)
+    /**
+     * Consumes the content-selection event as a <em>durable</em> event publication registered with the
+     * Spring Modulith event publication registry.
+     */
+    @ApplicationModuleListener
     public void handle(ContentSelectedForDownload event) {
         log.info("Going to create download process for {}", event.movieItem());
         var process = DownloadContentProcess
@@ -53,10 +60,23 @@ public class DownloadProcessCoordinator {
         downloadContentProcessDao.save(process);
         markCacheExpired();
         log.info("Created download process {} for {}", process, event.movieItem());
+        tick();
     }
 
-    @Scheduled(fixedDelay = 60_000)
+    @Scheduled(fixedDelayString = "${download.tick-delay:60s}")
     public void tick() {
+        if (!isRunning.compareAndSet(false, true)) {
+            log.debug("Already in progress. Exit");
+            return;
+        }
+        try {
+            processTick();
+        } finally {
+            isRunning.set(false);
+        }
+    }
+
+    private void processTick() {
         log.debug("tick");
 
         if (!qBitClient.isAvailable()) {
@@ -96,11 +116,13 @@ public class DownloadProcessCoordinator {
                 var statusBefore = process.getStatus();
                 process.enqueuePaused(qBitClient);
                 process.start(qBitClient);
-                downloadContentProcessDao.save(process);
-                publishStatusChanged(process, statusBefore);
-                eventPublisher.publishEvent(new ContentItemDownloadStartedEvent(
-                        process.getContentItemIdentity(), process.getContentPath()
-                ));
+                tx.executeWithoutResult(_ -> {
+                    downloadContentProcessDao.save(process);
+                    publishStatusChanged(process, statusBefore);
+                    eventPublisher.publishEvent(new ContentItemDownloadStartedEvent(
+                            process.getContentItemIdentity(), process.getContentPath()
+                    ));
+                });
             }
             case PAUSED -> {
                 if (insufficientDiskSpace) {
@@ -121,21 +143,25 @@ public class DownloadProcessCoordinator {
                 log.info("Start download process {}", process);
                 var statusBefore = process.getStatus();
                 process.start(qBitClient);
-                downloadContentProcessDao.save(process);
-                publishStatusChanged(process, statusBefore);
-                eventPublisher.publishEvent(new ContentItemDownloadStartedEvent(
-                        process.getContentItemIdentity(), process.getContentPath()
-                ));
+                tx.executeWithoutResult(_ -> {
+                    downloadContentProcessDao.save(process);
+                    publishStatusChanged(process, statusBefore);
+                    eventPublisher.publishEvent(new ContentItemDownloadStartedEvent(
+                            process.getContentItemIdentity(), process.getContentPath()
+                    ));
+                });
             }
             case PROCESSING -> {
                 log.info("Handle processing process {}", process);
                 var statusBefore = process.getStatus();
                 var finished = process.checkFinished(qBitClient);
                 if (finished) {
-                    downloadContentProcessDao.save(process);
-                    publishStatusChanged(process, statusBefore);
-                    eventPublisher.publishEvent(new ContentItemDownloadFinishedEvent(process.getContentItemIdentity()));
-                    markCacheExpired();
+                    tx.executeWithoutResult(_ -> {
+                        downloadContentProcessDao.save(process);
+                        publishStatusChanged(process, statusBefore);
+                        eventPublisher.publishEvent(new ContentItemDownloadFinishedEvent(process.getContentItemIdentity()));
+                        markCacheExpired();
+                    });
                 }
             }
         }
@@ -146,9 +172,11 @@ public class DownloadProcessCoordinator {
             log.info("Enqueue {} into qBittorrent paused", it);
             var statusBefore = it.getStatus();
             it.enqueuePaused(qBitClient);
-            downloadContentProcessDao.save(it);
-            publishStatusChanged(it, statusBefore);
-            eventPublisher.publishEvent(new ContentItemEnqueuedEvent(it.getContentItemIdentity()));
+            tx.executeWithoutResult(_ -> {
+                downloadContentProcessDao.save(it);
+                publishStatusChanged(it, statusBefore);
+                eventPublisher.publishEvent(new ContentItemEnqueuedEvent(it.getContentItemIdentity()));
+            });
         });
     }
 

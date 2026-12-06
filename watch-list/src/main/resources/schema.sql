@@ -35,3 +35,20 @@ create table if not exists download_content_process (
 -- Migrations for existing deployments: `create table if not exists` does not alter existing tables.
 alter table download_content_process alter column torr_file_path drop not null;
 alter table download_content_process add column if not exists link varchar(2048);
+
+-- Spring Modulith event publication registry (durable events).
+-- Schema mirrors the PostgreSQL "current" schema expected by spring-modulith-events-jdbc 2.2.x.
+create table if not exists event_publication (
+    id uuid not null,
+    listener_id text not null,
+    event_type text not null,
+    serialized_event text not null,
+    publication_date timestamp with time zone not null,
+    completion_date timestamp with time zone,
+    status text,
+    completion_attempts int,
+    last_resubmission_date timestamp with time zone,
+    primary key (id)
+);
+create index if not exists event_publication_serialized_event_hash_idx on event_publication using hash(serialized_event);
+create index if not exists event_publication_by_completion_date_idx on event_publication (completion_date);
