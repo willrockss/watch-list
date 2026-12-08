@@ -28,8 +28,8 @@ public class CompositeSeriesRepository implements SeriesRepository {
     }
 
     @Override
-    public Optional<Series> getInProgressById(String seriesId) {
-        return nodeRedSeriesRepository.getInProgressById(seriesId);
+    public Optional<Series> findInProgressById(String seriesId) {
+        return nodeRedSeriesRepository.findInProgressById(seriesId);
     }
 
     @Override

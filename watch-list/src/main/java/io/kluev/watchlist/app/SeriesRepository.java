@@ -8,7 +8,7 @@ import java.util.Optional;
 public interface SeriesRepository {
 
     List<SeriesDto> getAllInProgress();
-    Optional<Series> getInProgressById(String seriesId);
+    Optional<Series> findInProgressById(String seriesId);
     void save(Series series);
 
 }

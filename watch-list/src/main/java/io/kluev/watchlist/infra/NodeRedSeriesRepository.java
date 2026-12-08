@@ -57,7 +57,7 @@ public class NodeRedSeriesRepository implements SeriesRepository {
     }
 
     @Override
-    public Optional<Series> getInProgressById(String seriesId) {
+    public Optional<Series> findInProgressById(String seriesId) {
         return getInProgress()
                 .stream()
                 .filter(it -> Objects.equals(it.getId().getValue(), seriesId))
@@ -109,7 +109,7 @@ public class NodeRedSeriesRepository implements SeriesRepository {
         var id = new NodeRedSeriesId(seriesIdGenerator.generateId(nodeResp.name(), nodeResp.seasonNumber()), nodeResp.rowNumber());
         var series = new Series(id, nodeResp.name(), generateFullTitle(nodeResp), Path.of(nodeResp.path()), nodeResp.seasonNumber(), nodeResp.watchedEpisodeNumber());
 
-        var episodesFromCache = episodesCacheByPath.computeIfAbsent(series.getPath().toString(), it -> loadEpisodes(series.getPath()));
+        var episodesFromCache = episodesCacheByPath.computeIfAbsent(series.getPath().toString(), _ -> loadEpisodes(series.getPath()));
         series.getEpisodes().addAll(episodesFromCache);
         return series;
     }
@@ -138,7 +138,7 @@ public class NodeRedSeriesRepository implements SeriesRepository {
 
     private SeriesDto map(NodeRedWatchListResponse nodeResp) {
         var serisPath = Path.of(nodeResp.path());
-        var episodesFromCache = episodesCacheByPath.computeIfAbsent(nodeResp.path(), it -> loadEpisodes(serisPath));
+        var episodesFromCache = episodesCacheByPath.computeIfAbsent(nodeResp.path(), _ -> loadEpisodes(serisPath));
 
         var toWatchEpisode = episodesFromCache.stream()
                 .sorted()

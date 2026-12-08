@@ -34,7 +34,7 @@ public class GoogleSheetsSeriesRepository implements SeriesRepository {
     }
 
     @Override
-    public Optional<Series> getInProgressById(String seriesId) {
+    public Optional<Series> findInProgressById(String seriesId) {
         throw new RuntimeException("Not implemented yet");
     }
 

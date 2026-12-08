@@ -84,7 +84,7 @@ public class ProgressHandlerV2 {
     }
 
     private String updateWatchedEpisode(ProgressRequestV2 request) {
-        var series = seriesRepository.getInProgressById(request.videoId()).orElse(null);
+        var series = seriesRepository.findInProgressById(request.videoId()).orElse(null);
         if (series == null) {
             return "Cannot find series by %s to mark episode as watched".formatted(request.videoId());
         }
