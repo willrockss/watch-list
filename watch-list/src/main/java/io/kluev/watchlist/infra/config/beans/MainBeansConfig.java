@@ -1,9 +1,10 @@
 package io.kluev.watchlist.infra.config.beans;
 
 import com.google.api.services.sheets.v4.Sheets;
-import io.kluev.watchlist.app.EnlistWatchedMovieHandler;
-import io.kluev.watchlist.app.GetWatchListHandler;
 import io.kluev.watchlist.app.DownloadableContentGateway;
+import io.kluev.watchlist.app.EnlistWatchedMovieHandler;
+import io.kluev.watchlist.app.ExternalMovieDatabase;
+import io.kluev.watchlist.app.GetWatchListHandler;
 import io.kluev.watchlist.app.LockService;
 import io.kluev.watchlist.app.PlayHandler;
 import io.kluev.watchlist.app.SeriesRepository;
@@ -12,16 +13,17 @@ import io.kluev.watchlist.app.chat.ChatGateway;
 import io.kluev.watchlist.app.downloadcontent.DownloadProcessCoordinator;
 import io.kluev.watchlist.app.downloadcontent.QBitClient;
 import io.kluev.watchlist.app.progress.EpisodeWatchedSpecification;
+import io.kluev.watchlist.app.progress.NodeRedNotifier;
 import io.kluev.watchlist.app.progress.ProgressHandlerV2;
 import io.kluev.watchlist.app.progress.VideoItemWatchedSpecification;
 import io.kluev.watchlist.app.progress.VideoWatchedSpecification;
+import io.kluev.watchlist.app.progress.workflow.MarkWatchedWorkflow;
 import io.kluev.watchlist.app.searchcontent.SearchContentHandler;
 import io.kluev.watchlist.domain.MovieRepository;
 import io.kluev.watchlist.domain.SeriesIdGenerator;
 import io.kluev.watchlist.domain.SimpleOffsetWatchDateStrategy;
 import io.kluev.watchlist.domain.WatchDateStrategy;
 import io.kluev.watchlist.infra.CompositeSeriesRepository;
-import io.kluev.watchlist.app.ExternalMovieDatabase;
 import io.kluev.watchlist.infra.NodeRedSeriesRepository;
 import io.kluev.watchlist.infra.SimpleLockService;
 import io.kluev.watchlist.infra.chat.ChatSessionStore;
@@ -29,9 +31,10 @@ import io.kluev.watchlist.infra.chat.StubChatGateway;
 import io.kluev.watchlist.infra.config.management.PidInfoContributor;
 import io.kluev.watchlist.infra.config.props.DownloadProperties;
 import io.kluev.watchlist.infra.config.props.GoogleSheetProperties;
-import io.kluev.watchlist.infra.config.props.JackettProperties;
 import io.kluev.watchlist.infra.config.props.JacRedProperties;
+import io.kluev.watchlist.infra.config.props.JackettProperties;
 import io.kluev.watchlist.infra.config.props.NodeRedIntegrationProperties;
+import io.kluev.watchlist.infra.config.props.ProgressProperties;
 import io.kluev.watchlist.infra.config.props.ProwlarrProperties;
 import io.kluev.watchlist.infra.config.props.QBitClientProperties;
 import io.kluev.watchlist.infra.config.props.SearchContentProperties;
@@ -44,8 +47,8 @@ import io.kluev.watchlist.infra.googlesheet.GoogleSheetsWatchListRepository;
 import io.kluev.watchlist.infra.googlesheet.clientimpl.GoogleSheetsClient;
 import io.kluev.watchlist.infra.jackett.JackettRestGateway;
 import io.kluev.watchlist.infra.jacred.JacRedRestGateway;
-import io.kluev.watchlist.infra.prowlarr.ProwlarrRestGateway;
 import io.kluev.watchlist.infra.kinopoisk.KinopoiskClient;
+import io.kluev.watchlist.infra.prowlarr.ProwlarrRestGateway;
 import io.kluev.watchlist.infra.qbit.QBitClientImpl;
 import io.kluev.watchlist.infra.telegrambot.LazyTelegramBotInitializer;
 import io.kluev.watchlist.infra.telegrambot.NoopTelegramSessionStore;
@@ -56,6 +59,8 @@ import io.kluev.watchlist.infra.telegrambot.WatchListTGBot;
 import io.kluev.watchlist.infra.vkbot.VkChatGateway;
 import io.kluev.watchlist.infra.vkbot.WatchListVkBot;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.nflow.engine.service.WorkflowInstanceService;
+import io.nflow.engine.workflow.instance.WorkflowInstanceFactory;
 import org.apache.hc.client5.http.classic.HttpClient;
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
@@ -63,17 +68,17 @@ import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.core5.util.Timeout;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.micrometer.metrics.autoconfigure.MeterRegistryCustomizer;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.micrometer.metrics.autoconfigure.MeterRegistryCustomizer;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.retry.backoff.FixedBackOffPolicy;
 import org.springframework.retry.policy.SimpleRetryPolicy;
 import org.springframework.retry.support.RetryTemplate;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.client.RestClient;
 import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
@@ -82,9 +87,9 @@ import org.telegram.telegrambots.longpolling.starter.SpringLongPollingBot;
 import org.telegram.telegrambots.longpolling.starter.TelegramBotInitializer;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
-import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -409,19 +414,37 @@ public class MainBeansConfig {
     }
 
     @Bean
+    public NodeRedNotifier nodeRedNotifier(RestClient restClient, NodeRedIntegrationProperties properties) {
+        return new NodeRedNotifier(restClient, properties);
+    }
+
+    @Bean
+    public MarkWatchedWorkflow markWatchedWorkflow(
+            MovieRepository movieRepository,
+            WatchDateStrategy watchDateStrategy,
+            Clock clock,
+            SeriesRepository seriesRepository,
+            NodeRedNotifier nodeRedNotifier
+    ) {
+        return new MarkWatchedWorkflow(movieRepository, watchDateStrategy, clock, seriesRepository, nodeRedNotifier);
+    }
+
+    @Bean
     public ProgressHandlerV2 progressHandlerV2(
             MovieRepository movieRepository,
             WatchDateStrategy watchDateStrategy,
             Clock clock,
-            RestClient restClient,
-            NodeRedIntegrationProperties properties,
+            ProgressProperties progressProperties,
+            WorkflowInstanceService workflowInstanceService,
+            WorkflowInstanceFactory workflowInstanceFactory,
+            NodeRedNotifier nodeRedNotifier,
             LockService lockService,
             SeriesRepository seriesRepository,
             List<VideoItemWatchedSpecification> specs
 
     ) {
         var specsMap = specs.stream().collect(Collectors.toMap(VideoItemWatchedSpecification::getVideoType, Function.identity()));
-        return new ProgressHandlerV2(movieRepository, watchDateStrategy, clock, restClient, properties, lockService, seriesRepository, specsMap);
+        return new ProgressHandlerV2(movieRepository, watchDateStrategy, clock, progressProperties, workflowInstanceService, workflowInstanceFactory, nodeRedNotifier, lockService, seriesRepository, specsMap);
     }
 
     @Bean

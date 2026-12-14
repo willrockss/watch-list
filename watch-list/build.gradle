@@ -24,6 +24,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 bootRun {
+    jvmArgs = ['--enable-native-access=ALL-UNNAMED']
     environment SPRING_PROFILES_ACTIVE: environment.SPRING_PROFILES_ACTIVE ?: 'local'
 }
 
@@ -46,6 +47,7 @@ repositories {
 
 def restateVersion = "2.6.0"
 def springModulithVersion = "2.2.0"
+def nflowVersion = "11.1.0"
 
 dependencyManagement {
     imports {
@@ -66,7 +68,6 @@ dependencies {
     implementation('org.springframework.modulith:spring-modulith-starter-jdbc')
     implementation('org.springframework.modulith:spring-modulith-events-core')
 
-    implementation('org.apache.commons:commons-lang3:3.14.0')
     implementation('org.springframework.retry:spring-retry:2.0.13')
     implementation('commons-io:commons-io:2.15.1')
     implementation('org.apache.httpcomponents.client5:httpclient5')
@@ -82,6 +83,13 @@ dependencies {
     implementation('net.logstash.logback:logstash-logback-encoder:7.2')
     implementation("dev.restate:sdk-spring-boot-starter:${restateVersion}")
     implementation('io.temporal:temporal-spring-boot-starter:1.38.0')
+
+    // nFlow: embeddable workflow engine (https://github.com/NitorCreations/nflow)
+    implementation("io.nflow:nflow-engine:${nflowVersion}")
+    // nFlow standard REST API (Spring Web) — auto-registers /nflow/api/... endpoints for managing workflows
+    implementation("io.nflow:nflow-rest-api-spring-web:${nflowVersion}")
+    // swagger annotations referenced by the nflow-rest-api-spring-web controllers (runtime)
+    implementation("io.swagger.core.v3:swagger-annotations:2.2.56")
     implementation("com.vk.api:sdk:1.0.16")
     implementation('com.google.code.gson:gson:2.10.1')
 
@@ -131,6 +139,11 @@ tasks.register("unitTest", Test) {
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform() {
+    }
+    testLogging {
+        exceptionFormat "full"
+        showStackTraces true
+        showCauses true
     }
     environment "TESTCONTAINERS_RYUK_DISABLED", "true"
 }
