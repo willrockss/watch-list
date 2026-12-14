@@ -35,6 +35,8 @@ import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.modulith.events.core.EventPublicationRepository;
 import org.springframework.modulith.events.core.TargetEventPublication;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -84,6 +86,17 @@ class DownloadProcessCoordinatorIntegrationTest {
     @Container
     @ServiceConnection
     static PostgreSQLContainer postgreSQL = new PostgreSQLContainer("postgres:14");
+
+    // nflow.db.* is forwarded from spring.datasource.* via placeholders in application.yaml.
+    // @ServiceConnection supplies the container connection through a ConnectionDetails bean only,
+    // not through the Environment, so mirror the container settings into spring.datasource.*
+    // to keep the placeholders (and thus the nflow pool) pointed at the container.
+    @DynamicPropertySource
+    static void datasourceProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgreSQL::getJdbcUrl);
+        registry.add("spring.datasource.username", postgreSQL::getUsername);
+        registry.add("spring.datasource.password", postgreSQL::getPassword);
+    }
 
     private static final String TORR_HASH = "0123456789abcdef0123456789abcdef01234567";
     private static final String CONTENT_PATH = "/downloads/movie";

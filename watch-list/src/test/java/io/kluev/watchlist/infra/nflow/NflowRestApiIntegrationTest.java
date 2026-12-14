@@ -9,6 +9,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -40,6 +42,17 @@ class NflowRestApiIntegrationTest {
     @Container
     @ServiceConnection
     static PostgreSQLContainer postgreSQL = new PostgreSQLContainer("postgres:14");
+
+    // nflow.db.* is forwarded from spring.datasource.* via placeholders in application.yaml.
+    // @ServiceConnection supplies the container connection through a ConnectionDetails bean only,
+    // not through the Environment, so mirror the container settings into spring.datasource.*
+    // to keep the placeholders (and thus the nflow pool) pointed at the container.
+    @DynamicPropertySource
+    static void datasourceProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgreSQL::getJdbcUrl);
+        registry.add("spring.datasource.username", postgreSQL::getUsername);
+        registry.add("spring.datasource.password", postgreSQL::getPassword);
+    }
 
     @Test
     void nflowRestControllersAreRegisteredAsBeans() {
