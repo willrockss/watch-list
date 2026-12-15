@@ -23,6 +23,12 @@ services:
     volumes:
       - ~/Videos:/downloads # Put a preferrable folder for Videos. Use same mount point as for qbitt
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   watch-list:
     image: io.kluev/watch-list:latest

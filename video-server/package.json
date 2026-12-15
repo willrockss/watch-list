@@ -1,11 +1,11 @@
 {
   "name": "video-server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "buildImage": "docker build -t video-server ."
+    "buildImage": "bash build_docker.sh"
   },
   "author": "Alexey Kluev",
   "license": "ISC",
