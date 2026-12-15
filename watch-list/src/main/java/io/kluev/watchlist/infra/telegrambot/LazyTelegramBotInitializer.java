@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class LazyTelegramBotInitializer extends TelegramBotInitializer {
 
     public LazyTelegramBotInitializer(TelegramBotsLongPollingApplication telegramBotsApplication, List<SpringLongPollingBot> longPollingBots) {
-        super(telegramBotsApplication, ObjectUtils.defaultIfNull(longPollingBots, List.of()));
+        super(telegramBotsApplication, ObjectUtils.getIfNull(longPollingBots, List.of()));
     }
 
     @SuppressWarnings("BusyWait") // Ignore for VirtualThread

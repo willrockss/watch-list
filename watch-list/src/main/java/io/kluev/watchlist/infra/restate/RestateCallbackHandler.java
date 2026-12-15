@@ -14,7 +14,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
-import static org.apache.commons.lang3.ObjectUtils.defaultIfNull;
+import static org.apache.commons.lang3.ObjectUtils.getIfNull;
 
 @ConditionalOnProperty(name = "workflow-engine", havingValue = "RESTATE")
 @Slf4j
@@ -34,7 +34,7 @@ public class RestateCallbackHandler {
     @Order(0)
     @EventListener(ChatMessageResponse.class)
     public void listenChangeResponse(ChatMessageResponse chatResponse) {
-        String commandText = defaultIfNull(chatResponse.responseText(), "");
+        String commandText = getIfNull(chatResponse.responseText(), "");
         if (commandText.startsWith(RESTATE_AWAKEABLE_CALLBACK_MARKER)) {
             String[] parts = commandText.split(RESTATE_CALLBACK_DELIMITER, 3);
             if (parts.length < 2) {
@@ -54,7 +54,7 @@ public class RestateCallbackHandler {
     }
 
     private void processWorkflowCallback(ChatMessageResponse chatResponse) {
-        String commandText = defaultIfNull(chatResponse.responseText(), "");
+        String commandText = getIfNull(chatResponse.responseText(), "");
         String[] parts = commandText.split(RESTATE_CALLBACK_DELIMITER, 5);
         if (parts.length < 5) {
             throw new IllegalArgumentException("Invalid workflow callback command " + commandText);
@@ -78,7 +78,7 @@ public class RestateCallbackHandler {
     }
 
     private void processShortenedWorkflowCallback(ChatMessageResponse chatResponse) {
-        String commandText = defaultIfNull(chatResponse.responseText(), "");
+        String commandText = getIfNull(chatResponse.responseText(), "");
         String[] parts = commandText.split(RESTATE_CALLBACK_DELIMITER, 2);
         if (parts.length < 2) {
             throw new IllegalArgumentException("Invalid compressed workflow callback command " + commandText);

@@ -19,7 +19,7 @@ import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 
-import static org.apache.commons.lang3.ObjectUtils.defaultIfNull;
+import static org.apache.commons.lang3.ObjectUtils.getIfNull;
 
 
 @Slf4j
@@ -99,7 +99,7 @@ public class WatchListVkBot {
                                         .userIds(String.valueOf(userId))
                                         .fields(Fields.NICKNAME, Fields.SCREEN_NAME)
                                         .execute();
-                                String login = defaultIfNull(resp.getFirst().getScreenName(), resp.getFirst().getContactName());
+                                String login = getIfNull(resp.getFirst().getScreenName(), resp.getFirst().getContactName());
 
                                 eventPublisher.publishEvent(new ChatMessageResponse(
                                         callbackAction.getEventId(),

@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Base64;
 
-import static org.apache.commons.lang3.ObjectUtils.defaultIfNull;
+import static org.apache.commons.lang3.ObjectUtils.getIfNull;
 
 @ConditionalOnProperty(name = "workflow-engine", havingValue = "TEMPORAL")
 @Slf4j
@@ -31,7 +31,7 @@ public class TemporalCallbackHandler {
     @Order(0)
     @EventListener(ChatMessageResponse.class)
     public void listenChangeResponse(ChatMessageResponse chatResponse) {
-        String commandText = defaultIfNull(chatResponse.responseText(), "");
+        String commandText = getIfNull(chatResponse.responseText(), "");
         if (commandText.startsWith(TEMPORAL_WORKFLOW_CALLBACK_MARKER)) {
             processWorkflowCallback(chatResponse);
         } else {
@@ -42,7 +42,7 @@ public class TemporalCallbackHandler {
     @Order(1)
     @EventListener(ChatMessageResponse.class)
     public void listenAsyncActivityCallback(ChatMessageResponse chatResponse) {
-        String commandText = defaultIfNull(chatResponse.responseText(), "");
+        String commandText = getIfNull(chatResponse.responseText(), "");
         if (commandText.startsWith(TEMPORAL_ASYNC_ACTIVITY_CALLBACK_MARKER)) {
             completeActivityAsync(chatResponse);
         } else {
@@ -51,7 +51,7 @@ public class TemporalCallbackHandler {
     }
 
     private void processWorkflowCallback(ChatMessageResponse chatResponse) {
-        String commandText = defaultIfNull(chatResponse.responseText(), "");
+        String commandText = getIfNull(chatResponse.responseText(), "");
         String[] parts = commandText.split(TEMPORAL_CALLBACK_DELIMITER, 5);
         if (parts.length < 5) {
             throw new IllegalArgumentException("Invalid workflow callback command " + commandText);
@@ -69,7 +69,7 @@ public class TemporalCallbackHandler {
     }
 
     private void completeActivityAsync(ChatMessageResponse chatResponse) {
-        String commandText = defaultIfNull(chatResponse.responseText(), "");
+        String commandText = getIfNull(chatResponse.responseText(), "");
         String[] parts = commandText.split(TEMPORAL_CALLBACK_DELIMITER, 4);
         if (parts.length < 3) {
             throw new IllegalArgumentException("Invalid async activity callback command " + commandText);

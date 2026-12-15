@@ -2,7 +2,7 @@ package io.kluev.watchlist.app.chat;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
-import static org.apache.commons.lang3.ObjectUtils.defaultIfNull;
+import static org.apache.commons.lang3.ObjectUtils.getIfNull;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record CallbackCommand(
@@ -11,6 +11,6 @@ public record CallbackCommand(
 ) {
     @Override
     public String command() {
-        return defaultIfNull(command, "");
+        return getIfNull(command, "");
     }
 }

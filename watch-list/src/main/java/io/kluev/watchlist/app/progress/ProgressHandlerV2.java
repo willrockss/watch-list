@@ -97,7 +97,7 @@ public class ProgressHandlerV2 {
                 .build();
         long workflowId = workflowInstanceService.insertWorkflowInstance(instance);
         log.info("Video {} accepted for mark-watched via nflow workflow {}", request.videoId(), workflowId);
-        return new ProgressResponse(null, null, String.valueOf(workflowId));
+        return new ProgressResponse(null, true, String.valueOf(workflowId));
     }
 
     private static String externalIdFor(ProgressRequestV2 request) {
