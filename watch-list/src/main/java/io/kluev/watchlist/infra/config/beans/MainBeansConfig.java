@@ -12,6 +12,7 @@ import io.kluev.watchlist.app.chat.ChatGateway;
 import io.kluev.watchlist.app.downloadcontent.DownloadProcessCoordinator;
 import io.kluev.watchlist.app.downloadcontent.QBitClient;
 import io.kluev.watchlist.app.progress.EpisodeWatchedSpecification;
+import io.kluev.watchlist.app.progress.NodeRedNotifier;
 import io.kluev.watchlist.app.progress.ProgressHandlerV2;
 import io.kluev.watchlist.app.progress.VideoItemWatchedSpecification;
 import io.kluev.watchlist.app.progress.VideoWatchedSpecification;
@@ -409,19 +410,23 @@ public class MainBeansConfig {
     }
 
     @Bean
+    public NodeRedNotifier nodeRedNotifier(RestClient restClient, NodeRedIntegrationProperties properties) {
+        return new NodeRedNotifier(restClient, properties);
+    }
+
+    @Bean
     public ProgressHandlerV2 progressHandlerV2(
             MovieRepository movieRepository,
             WatchDateStrategy watchDateStrategy,
             Clock clock,
-            RestClient restClient,
-            NodeRedIntegrationProperties properties,
+            NodeRedNotifier nodeRedNotifier,
             LockService lockService,
             SeriesRepository seriesRepository,
             List<VideoItemWatchedSpecification> specs
 
     ) {
         var specsMap = specs.stream().collect(Collectors.toMap(VideoItemWatchedSpecification::getVideoType, Function.identity()));
-        return new ProgressHandlerV2(movieRepository, watchDateStrategy, clock, restClient, properties, lockService, seriesRepository, specsMap);
+        return new ProgressHandlerV2(movieRepository, watchDateStrategy, clock, nodeRedNotifier, lockService, seriesRepository, specsMap);
     }
 
     @Bean
@@ -429,7 +434,6 @@ public class MainBeansConfig {
         var factory = Thread.ofVirtual().name("virtual-thread-", 0).factory();
         return Executors.newThreadPerTaskExecutor(factory);
     }
-
 
     @Bean
     public PidInfoContributor pidInfoContributor() {

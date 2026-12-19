@@ -3,12 +3,8 @@ package io.kluev.watchlist.app.progress;
 import io.kluev.watchlist.app.LockService;
 import io.kluev.watchlist.app.SeriesRepository;
 import io.kluev.watchlist.app.VideoType;
-import io.kluev.watchlist.app.progress.workflow.MarkWatchedWorkflow;
 import io.kluev.watchlist.domain.MovieRepository;
 import io.kluev.watchlist.domain.WatchDateStrategy;
-import io.kluev.watchlist.infra.config.props.ProgressProperties;
-import io.nflow.engine.service.WorkflowInstanceService;
-import io.nflow.engine.workflow.instance.WorkflowInstanceFactory;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -25,9 +21,6 @@ public class ProgressHandlerV2 {
     private final WatchDateStrategy watchDateStrategy;
     private final Clock clock;
 
-    private final ProgressProperties progressProperties;
-    private final WorkflowInstanceService workflowInstanceService;
-    private final WorkflowInstanceFactory workflowInstanceFactory;
     private final NodeRedNotifier nodeRedNotifier;
 
     private final LockService lockService;
@@ -73,35 +66,6 @@ public class ProgressHandlerV2 {
         }
         log.info("Video {} should be marked as watched. Used lock: {}", request.videoId(), lock);
         return ProgressResponse.watched();
-    }
-
-    private ProgressResponse handleNflow(ProgressRequestV2 request) {
-        // nflow enforces externalId uniqueness at the DB level: insertWorkflowInstance does not
-        // throw for an existing externalId — it silently returns the id of the already existing
-        // instance. So there is no manual "check-before-insert" here: just create (or get the
-        // existing) process and return its id as "accepted". A client retrying the same request
-        // gets back the same workflowId, and no duplicate process is created.
-        String externalId = externalIdFor(request);
-
-        var sendNotification = request.sendNotification() == null || request.sendNotification();
-        var instance = workflowInstanceFactory.newWorkflowInstanceBuilder()
-                .setType(MarkWatchedWorkflow.TYPE)
-                .setExternalId(externalId)
-                .putStateVariable(MarkWatchedWorkflow.VAR_VIDEO_TYPE, request.videoType().name())
-                .putStateVariable(MarkWatchedWorkflow.VAR_VIDEO_ID, request.videoId())
-                .putStateVariable(MarkWatchedWorkflow.VAR_VIDEO_PATH, request.videoPath() == null ? "" : request.videoPath())
-                .putStateVariable(MarkWatchedWorkflow.VAR_SEND_NOTIFICATION, sendNotification)
-                .build();
-        long workflowId = workflowInstanceService.insertWorkflowInstance(instance);
-        log.info("Video {} accepted for mark-watched via nflow workflow {}", request.videoId(), workflowId);
-        return new ProgressResponse(null, null, String.valueOf(workflowId));
-    }
-
-    private static String externalIdFor(ProgressRequestV2 request) {
-        return switch (request.videoType()) {
-            case VideoType.MOVIE -> "markWatched:" + request.videoId();
-            case VideoType.EPISODE -> "markWatched:" + request.videoId() + ":" + Integer.toHexString(request.videoPath().hashCode());
-        };
     }
 
     private VideoItemWatchedSpecification getWatchedSpecification(ProgressRequestV2 req) {
