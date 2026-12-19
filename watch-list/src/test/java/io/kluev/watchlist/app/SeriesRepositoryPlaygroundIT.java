@@ -12,6 +12,8 @@ import io.kluev.watchlist.infra.config.beans.GoogleSheetServiceConfig;
 import io.kluev.watchlist.infra.config.props.GoogleSheetProperties;
 import io.kluev.watchlist.infra.googlesheet.GoogleSheetsSeriesRepository;
 import io.kluev.watchlist.infra.googlesheet.clientimpl.GoogleSheetsClient;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -94,17 +96,10 @@ class SeriesRepositoryPlaygroundIT {
 
     }
 
+    @AllArgsConstructor
+    @Getter
     public static class TestSeriesId implements SeriesId {
 
         private final String value;
-
-        public TestSeriesId(String value) {
-            this.value = value;
-        }
-
-        @Override
-        public String getValue() {
-            return value;
-        }
     }
 }

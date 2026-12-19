@@ -2,8 +2,6 @@ server:
   port: 8060
 
 spring:
-  profiles:
-    active: nflow.db.postgresql
   application:
     name: watch-list
   datasource:
@@ -27,28 +25,6 @@ spring:
       republish-outstanding-events-on-restart: true
 
 workflow-engine: TEMPORAL
-
-nflow:
-  db:
-    schema: public
-    create_on_startup: false
-    # nflow builds its own Hikari pool and reads connection settings from nflow.db.*,
-    # not from spring.datasource. To keep URL/credentials a single source of truth (spring.datasource.*),
-    # they are forwarded here via placeholders — change the connection only in spring.datasource above.
-    driver: org.postgresql.Driver
-    url: ${spring.datasource.url}
-    user: ${spring.datasource.username}
-    password: ${spring.datasource.password}
-    max_pool_size: 10
-  rest:
-    path:
-      prefix: nflow/api
-    cors:
-      enabled: false
-
-progress:
-  mark-watched:
-    nflow: false
 
 restate:
   client:

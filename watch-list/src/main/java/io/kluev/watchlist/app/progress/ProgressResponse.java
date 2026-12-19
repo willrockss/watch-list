@@ -2,18 +2,14 @@ package io.kluev.watchlist.app.progress;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ProgressResponse(
         String error,
-        Boolean isMarkedAsWatched,
-        String workflowId
+        Boolean isMarkedAsWatched
 ) {
     public ProgressResponse() {
-        this(null, null, null);
-    }
-
-    public ProgressResponse(String error, Boolean isMarkedAsWatched) {
-        this(error, isMarkedAsWatched, null);
+        this(null, null);
     }
 
     public static ProgressResponse ok() {
