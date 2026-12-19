@@ -38,7 +38,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://pg:5432/watch-list
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: password
-      SPRING_PROFILES_ACTIVE: prod,nflow.db.postgresql
+      SPRING_PROFILES_ACTIVE: prod
       SPRING_CONFIG_ADDITIONAL_LOCATION: file:/config/
       LOG_DIR: /logs/watch-list
       BPL_JVM_HEAD_ROOM: 10 
