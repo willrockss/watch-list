@@ -18,7 +18,11 @@
                         "thread": "%thread",
                         "message": "%message",
                         "stack-trace": "%exception",
-                        "mdc": "%mdc"
+                        "mdc": "%mdc",
+                        "flow_id": "%mdc{flow_id}",
+                        "flow_type": "%mdc{flow_type}",
+                        "bucket_id": "%mdc{bucket_id}",
+                        "worker_id": "%mdc{worker_id}"
                         }
                     </pattern>
                 </pattern>
@@ -32,12 +36,12 @@
             <maxHistory>30</maxHistory>
         </rollingPolicy>
         <encoder>
-            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} [flow_id=%mdc{flow_id} flow_type=%mdc{flow_type} bucket_id=%mdc{bucket_id} worker_id=%mdc{worker_id}] - %msg%n</pattern>
         </encoder>
     </appender>
     <appender name="console" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} [flow_id=%mdc{flow_id} flow_type=%mdc{flow_type} bucket_id=%mdc{bucket_id} worker_id=%mdc{worker_id}] - %msg%n</pattern>
         </encoder>
     </appender>
     <root level="info">

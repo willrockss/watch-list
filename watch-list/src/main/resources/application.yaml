@@ -5,11 +5,19 @@ spring:
   application:
     name: watch-list
   datasource:
-    url: jdbc:postgresql://localhost:5432/watch_list
-    username: postgres
-    password: postgres
+    # PostgreSQL is configured externally (SETUP-002): host/name and credentials
+    # come from the environment; values below are local development defaults only,
+    # no production secrets are stored in the repository.
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:watch_list}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
   sql:
-    init.mode: always
+    init.mode: never
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: true
 
   temporal:
     connection:

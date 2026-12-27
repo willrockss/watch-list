@@ -40,6 +40,19 @@ State machines (e.g., download process lifecycle) MUST transition explicitly and
 - No "might need" or future-proofing code. Unused reserved fields are left as-is until a feature needs them.
 - If complexity is required, document the rationale in the plan's Complexity Tracking section.
 
+## IX. Package Mapping (current layout facts)
+
+- The Universal Flow Engine root package is `io.kluev.flow` (subpackages `domain`, `application`, `persistence`, `worker`, `support`, `testsupport`). It is no longer under `io.kluev.watchlist.flow` (that path only holds historical test leftovers, if any remain).
+- Application main class is `io.kluev.WatchListApplication` (package root `io.kluev`; component scan covers both `io.kluev.flow` and `io.kluev.watchlist`).
+- Flyway migration config lives in `io.kluev.watchlist.infra.db.FlywayMigrationConfig` (shared project-wide infra wiring, not flow-specific).
+
+
+## VIII. Javadoc Conventions
+
+- Blank lines inside `/** ... */` are NOT rendered as paragraph breaks (IDEA warns "Blank line will be ignored"). Separate paragraphs with ` * <p>`; never leave a bare ` *` separator line between two prose paragraphs.
+- Treat a blank ` *` immediately before `*/` as dead whitespace and drop it (it renders nothing).
+- Rule of thumb: a package-info javadoc is prose for humans reading source; every line of it should render. If a blank line separates two ideas, it must be ` * <p>`, not empty.
+
 ## Governance
 
 - This constitution supersedes all other practices. Amendments require: documented rationale, maintainer review, and a backwards-compatibility note.

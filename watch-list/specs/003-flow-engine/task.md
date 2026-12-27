@@ -18,29 +18,29 @@ Based on `Universal Flow Engine — Technical Specification`, version 1.2 (Draft
 
 ## 1. Application Skeleton and Database
 
-- [ ] **SETUP-001.** Create the Spring Boot application, entry point, and basic component-scanning configuration.
-- [ ] **SETUP-002.** Configure PostgreSQL through external configuration; do not store secrets in the repository.
-- [ ] **SETUP-003.** Add versioned database migrations and ensure the schema can be created on an empty database.
-- [ ] **SETUP-004.** Configure an isolated PostgreSQL instance for integration tests and a reproducible data reset procedure.
-- [ ] **SETUP-005.** Configure structured logging with `flow_id`, `flow_type`, `bucket_id`, and `worker_id`; do not use logs as a substitute for execution history.
+- [x] **SETUP-001.** Create the Spring Boot application, entry point, and basic component-scanning configuration.
+- [x] **SETUP-002.** Configure PostgreSQL through external configuration; do not store secrets in the repository.
+- [x] **SETUP-003.** Add versioned database migrations and ensure the schema can be created on an empty database.
+- [x] **SETUP-004.** Configure an isolated PostgreSQL instance for integration tests and a reproducible data reset procedure.
+- [x] **SETUP-005.** Configure structured logging with `flow_id`, `flow_type`, `bucket_id`, and `worker_id`; do not use logs as a substitute for execution history.
 
 ### 1.1. DDL and Constraints
 
-- [ ] **DB-001.** Create `bucket_lock` with `bucket_id INTEGER PK`, `locked_by VARCHAR(100)`, `locked_until TIMESTAMPTZ`, and `fencing_token BIGINT NOT NULL DEFAULT 0`.
-- [ ] **DB-002.** Add `bucket_lock` check constraints: owner and expiry must either both be NULL or both be NOT NULL; `fencing_token >= 0`.
-- [ ] **DB-003.** Seed exactly 16 buckets with IDs `0..15`; do not make the count configurable in the first release.
-- [ ] **DB-004.** Create `flow_instance` with `id BIGINT GENERATED ALWAYS AS IDENTITY`, all fields from the specification, and a foreign key to `bucket_lock`.
-- [ ] **DB-005.** Add `flow_instance` constraints: allowed statuses are `READY/RUNNING/COMPLETED/FAILED/CANCELLED`; `version >= 0`; `step_attempt_count >= 0`.
-- [ ] **DB-006.** Create `flow_attr` with primary key `(flow_id, code)`, foreign key `ON DELETE CASCADE`, and TEXT/INTEGER/NUMERIC/JSONB columns.
-- [ ] **DB-007.** Add `chk_flow_attr_value`: `num_nonnulls(str_value, integer_value, decimal_value, json_value) = 1`.
-- [ ] **DB-008.** Create `flow_step_execution` with a BIGINT identity, foreign key, step/attempt/status/timestamps/duration/error fields.
-- [ ] **DB-009.** Add history constraints: `attempt > 0`; status must be one of `RUNNING/SUCCEEDED/FAILED/WAITING/INTERRUPTED`.
-- [ ] **DB-010.** Create the history index `(flow_id, started_at, id)`.
-- [ ] **DB-011.** Create the partial index `flow_instance(virtual_bucket_id) WHERE status='READY'`.
-- [ ] **DB-012.** Evaluate whether an index on `(virtual_bucket_id, next_execution_at) WHERE status='READY'` is needed using real queries and EXPLAIN; do not create it without justification.
-- [ ] **DB-013.** Do not add indexes on attributes or `flow_type` "just in case"; tie every additional index to a query.
-- [ ] **DB-014.** Verify BIGINT identity for `flow_instance.id` and `flow_step_execution.id`; do not use UUIDs for these entity IDs. `locked_by` is a Worker process ID, not a DB ID.
-- [ ] **DB-015.** Run migrations against a clean PostgreSQL database and the previous schema version; verify foreign keys, constraints, indexes, and seed data.
+- [x] **DB-001.** Create `bucket_lock` with `bucket_id INTEGER PK`, `locked_by VARCHAR(100)`, `locked_until TIMESTAMPTZ`, and `fencing_token BIGINT NOT NULL DEFAULT 0`.
+- [x] **DB-002.** Add `bucket_lock` check constraints: owner and expiry must either both be NULL or both be NOT NULL; `fencing_token >= 0`.
+- [x] **DB-003.** Seed exactly 16 buckets with IDs `0..15`; do not make the count configurable in the first release.
+- [x] **DB-004.** Create `flow_instance` with `id BIGINT GENERATED ALWAYS AS IDENTITY`, all fields from the specification, and a foreign key to `bucket_lock`.
+- [x] **DB-005.** Add `flow_instance` constraints: allowed statuses are `READY/RUNNING/COMPLETED/FAILED/CANCELLED`; `version >= 0`; `step_attempt_count >= 0`.
+- [x] **DB-006.** Create `flow_attr` with primary key `(flow_id, code)`, foreign key `ON DELETE CASCADE`, and TEXT/INTEGER/NUMERIC/JSONB columns.
+- [x] **DB-007.** Add `chk_flow_attr_value`: `num_nonnulls(str_value, integer_value, decimal_value, json_value) = 1`.
+- [x] **DB-008.** Create `flow_step_execution` with a BIGINT identity, foreign key, step/attempt/status/timestamps/duration/error fields.
+- [x] **DB-009.** Add history constraints: `attempt > 0`; status must be one of `RUNNING/SUCCEEDED/FAILED/WAITING/INTERRUPTED`.
+- [x] **DB-010.** Create the history index `(flow_id, started_at, id)`.
+- [x] **DB-011.** Create the partial index `flow_instance(virtual_bucket_id) WHERE status='READY'`.
+- [x] **DB-012.** Evaluate whether an index on `(virtual_bucket_id, next_execution_at) WHERE status='READY'` is needed using real queries and EXPLAIN; do not create it without justification.
+- [x] **DB-013.** Do not add indexes on attributes or `flow_type` "just in case"; tie every additional index to a query.
+- [x] **DB-014.** Verify BIGINT identity for `flow_instance.id` and `flow_step_execution.id`; do not use UUIDs for these entity IDs. `locked_by` is a Worker process ID, not a DB ID.
+- [x] **DB-015.** Run migrations against a clean PostgreSQL database and the previous schema version; verify foreign keys, constraints, indexes, and seed data.
 
 ## 2. Domain Model and Value Objects
 
