@@ -44,23 +44,23 @@ Based on `Universal Flow Engine — Technical Specification`, version 1.2 (Draft
 
 ## 2. Domain Model and Value Objects
 
-- [ ] **DOM-001.** Implement `FlowType`: non-null, non-blank, maximum length 100.
-- [ ] **DOM-002.** Implement `FlowId`: positive long values only.
-- [ ] **DOM-003.** Implement `StepName`, `BusinessKey`, and `AttributeCode`: non-null and non-blank.
-- [ ] **DOM-004.** Implement `VirtualBucketId`: range `[0, 15]`.
-- [ ] **DOM-005.** Implement `StepAttemptCount` and `OptimisticLockVersion`: non-negative values.
-- [ ] **DOM-006.** Implement `WorkerId`: non-null/non-blank; align the length constraint with VARCHAR(100).
-- [ ] **DOM-007.** Implement `FencingToken`: non-negative long.
-- [ ] **DOM-008.** Implement `ErrorMessage`: non-null/non-blank.
-- [ ] **DOM-009.** Implement `FlowStatus` with exactly these values: READY, RUNNING, COMPLETED, FAILED, CANCELLED; do not introduce WAITING.
-- [ ] **DOM-010.** Implement sealed `AttributeValue`, permitting only `StringAttr`, `IntegerAttr`, `DecimalAttr`, and `JsonAttr`.
-- [ ] **DOM-011.** Implement `StringAttr` (String), `IntegerAttr` (Integer), `DecimalAttr` (BigDecimal), and `JsonAttr` (Jackson 3 JsonNode); reject null values.
-- [ ] **DOM-012.** Cover every value object with Unit tests: valid value, null/blank (where applicable), boundaries, and out-of-range values.
-- [ ] **DOM-013.** Test object, array, scalar, and JSON null node values for `JsonAttr`; distinguish JSON null from SQL NULL.
-- [ ] **DOM-014.** Implement `FlowInstance` using value objects and Optional for nullable diagnostic fields.
-- [ ] **DOM-015.** Implement bucket calculation: `Math.floorMod(businessKey.value().hashCode(), 16)`.
-- [ ] **DOM-016.** Use Unit tests to verify negative hashes, the 0..15 range, and identical bucket assignment for identical business keys.
-- [ ] **DOM-017.** Do not add Flow implementation version / `version()` / version-based registry lookup. `OptimisticLockVersion` is only a DB optimistic-lock counter.
+- [x] **DOM-001.** Implement `FlowType`: non-null, non-blank, maximum length 100.
+- [x] **DOM-002.** Implement `FlowId`: positive long values only.
+- [x] **DOM-003.** Implement `StepName`, `BusinessKey`, and `AttributeCode`: non-null and non-blank.
+- [x] **DOM-004.** Implement `VirtualBucketId`: range `[0, 15]`.
+- [x] **DOM-005.** Implement `StepAttemptCount` and `OptimisticLockVersion`: non-negative values.
+- [x] **DOM-006.** Implement `WorkerId`: non-null/non-blank; align the length constraint with VARCHAR(100).
+- [x] **DOM-007.** Implement `FencingToken`: non-negative long.
+- [x] **DOM-008.** Implement `ErrorMessage`: non-null/non-blank.
+- [x] **DOM-009.** Implement `FlowStatus` with exactly these values: READY, RUNNING, COMPLETED, FAILED, CANCELLED; do not introduce WAITING.
+- [x] **DOM-010.** Implement sealed `AttributeValue`, permitting only `StringAttr`, `IntegerAttr`, `DecimalAttr`, and `JsonAttr`.
+- [x] **DOM-011.** Implement `StringAttr` (String), `IntegerAttr` (Integer), `DecimalAttr` (BigDecimal), and `JsonAttr` (Jackson 3 JsonNode); reject null values.
+- [x] **DOM-012.** Cover every value object with Unit tests: valid value, null/blank (where applicable), boundaries, and out-of-range values.
+- [x] **DOM-013.** Test object, array, scalar, and JSON null node values for `JsonAttr`; distinguish JSON null from SQL NULL.
+- [x] **DOM-014.** Implement `FlowInstance` using value objects and Optional for nullable diagnostic fields.
+- [x] **DOM-015.** Implement bucket calculation: `Math.floorMod(businessKey.value().hashCode(), 16)`.
+- [x] **DOM-016.** Use Unit tests to verify negative hashes, the 0..15 range, and identical bucket assignment for identical business keys.
+- [x] **DOM-017.** Do not add Flow implementation version / `version()` / version-based registry lookup. `OptimisticLockVersion` is only a DB optimistic-lock counter.
 
 ## 3. Flow API, StepResult, RetryPolicy, and FlowContext
 
