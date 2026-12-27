@@ -64,17 +64,17 @@ Based on `Universal Flow Engine — Technical Specification`, version 1.2 (Draft
 
 ## 3. Flow API, StepResult, RetryPolicy, and FlowContext
 
-- [ ] **API-001.** Implement `StepResult.Action`: NEXT, COMPLETE, WAIT, RETRY, FAIL.
-- [ ] **API-002.** Validate StepResult: NEXT requires `nextStep`; WAIT requires `nextExecutionAt`; RETRY/FAIL require `error`; fields that do not apply must be null.
-- [ ] **API-003.** Implement factories `next`, `complete`, `waitUntil`, `retry`, and `fail`; cover the values of all fields with Unit tests.
-- [ ] **API-004.** Implement `RetryPolicy(maxAttempts, initialDelay, multiplier, maxDelay)` and tests for boundary/invalid values once validation rules have been agreed.
-- [ ] **API-005.** Implement a separate backoff calculator using `initialDelay`, `multiplier`, and `maxDelay`; test the first delay, growth, and cap.
-- [ ] **API-006.** Do not put delay calculation or attempt-counter management in individual Flow implementations.
-- [ ] **API-007.** Implement `FlowContext`, copying the input Map; the context belongs to a single execution and must not be stored in a Flow singleton field.
-- [ ] **API-008.** Implement typed getters `getStringAttr/getIntegerAttr/getDecimalAttr/getJsonAttr`, returning Optional of the corresponding value object.
-- [ ] **API-009.** Use Unit tests to verify missing attributes and attempts to read an attribute using the wrong type; do not perform implicit conversions.
-- [ ] **API-010.** Implement only typed `put(AttributeCode, StringAttr/IntegerAttr/DecimalAttr/JsonAttr)`; do not add `put(..., Object)`.
-- [ ] **API-011.** Return an immutable snapshot (`Map.copyOf`) from `attributes()`; test that external modification is impossible.
+- [x] **API-001.** Implement `StepResult.Action`: NEXT, COMPLETE, WAIT, RETRY, FAIL.
+- [x] **API-002.** Validate StepResult: NEXT requires `nextStep`; WAIT requires `nextExecutionAt`; RETRY/FAIL require `error`; fields that do not apply must be null.
+- [x] **API-003.** Implement factories `next`, `complete`, `waitUntil`, `retry`, and `fail`; cover the values of all fields with Unit tests.
+- [x] **API-004.** Implement `RetryPolicy(maxAttempts, initialDelay, multiplier, maxDelay)` and tests for boundary/invalid values once validation rules have been agreed.
+- [x] **API-005.** Implement a separate backoff calculator using `initialDelay`, `multiplier`, and `maxDelay`; test the first delay, growth, and cap.
+- [x] **API-006.** Do not put delay calculation or attempt-counter management in individual Flow implementations.
+- [x] **API-007.** Implement `FlowContext`, copying the input Map; the context belongs to a single execution and must not be stored in a Flow singleton field.
+- [x] **API-008.** Implement typed getters `getStringAttr/getIntegerAttr/getDecimalAttr/getJsonAttr`, returning Optional of the corresponding value object.
+- [x] **API-009.** Use Unit tests to verify missing attributes and attempts to read an attribute using the wrong type; do not perform implicit conversions.
+- [x] **API-010.** Implement only typed `put(AttributeCode, StringAttr/IntegerAttr/DecimalAttr/JsonAttr)`; do not add `put(..., Object)`.
+- [x] **API-011.** Return an immutable snapshot (`Map.copyOf`) from `attributes()`; test that external modification is impossible.
 
 ## 4. Persistence Layer and Transactional Guarantees
 
